@@ -46,7 +46,7 @@ nav .pair{display:flex;gap:6px}nav .pair button{flex:1;padding:0 4px;text-align:
 #mdText{flex:1;min-height:80px;resize:none;padding:12px;border:1px solid var(--line);border-radius:10px;font:14px/1.6 ui-monospace,Menlo,Consolas,"Noto Sans KR",monospace;color:var(--ink);background:#fff;white-space:pre;overflow:auto;tab-size:2}
 #stage{flex:1;position:relative;overflow:hidden}
 #cv{display:block;width:100%;height:100%;touch-action:none;background:radial-gradient(#dfe2e5 1px,transparent 1px) 0 0/22px 22px;cursor:grab;user-select:none;-webkit-user-select:none;outline:0}
-.node,.ghead{cursor:move}.edge{cursor:pointer}.port{cursor:crosshair}.play{cursor:pointer}
+.node,.ghead{cursor:move}.edge{cursor:pointer}.port,#cv.drawing,#cv.drawing *{cursor:crosshair}.play{cursor:pointer}
 .node .port{opacity:0}.node:hover .port,.node.sel .port{opacity:1}
 #tip{position:absolute;left:16px;bottom:14px;margin:0;padding:6px 12px;background:#fffd;border-radius:8px;font-size:14px;color:var(--mut);pointer-events:none;max-width:calc(100% - 32px)}
 #note{position:absolute;top:16px;left:50%;transform:translateX(-50%);z-index:2;width:max-content;max-width:calc(100% - 32px);padding:14px 16px;background:#fff;border:1px solid var(--ink);border-radius:12px;box-shadow:0 8px 30px #0002}
@@ -66,14 +66,14 @@ aside{z-index:2;position:absolute;left:0;right:0;bottom:0;width:auto;max-height:
 </style>
 <main>
 <nav aria-label="편집 도구">
-<section><h2>추가</h2><button id="addN">노드 추가</button><button id="addG">서버 추가</button><button id="mdBtn" aria-pressed="false" aria-controls="md">Mermaid 입력</button></section>
+<section><h2>추가</h2><button id="addN">노드 추가</button><button id="addG">서버 추가</button><button id="addZ" aria-pressed="false">묶음 그리기</button><button id="mdBtn" aria-pressed="false" aria-controls="md">Mermaid 입력</button></section>
 <section><h2>편집</h2><div class="pair"><button id="undo" disabled>되돌리기</button><button id="redo" disabled>다시</button></div><button id="fit">전체 보기</button></section>
 <section id="net" hidden><h2>공유</h2><button id="share">공유 링크 만들기</button><button id="fresh">새 그림</button></section>
 <section><h2>파일</h2><button id="jsonOut">파일로 저장</button><button id="jsonIn">파일 열기</button><button id="png">PNG 저장</button><button id="svgx">SVG 저장</button><input id="jsonFile" type="file" accept=".json,application/json" hidden></section>
 </nav>
 <section id="md" aria-label="Mermaid 입력" hidden>
 <div class="top"><h2>Mermaid 입력</h2><button id="mdLay">다시 배치</button><button id="mdClose">닫기</button></div>
-<p id="mdHint">쓰는 대로 그림에 반영돼요. 이름 뒤에 &lt;br/&gt;로 기술명을 적고, :::start를 붙이면 데이터 시작 지점이 돼요.</p>
+<p id="mdHint">쓰는 대로 그림에 반영돼요. 이름 뒤에 &lt;br/&gt;로 기술명을 적고, :::start를 붙이면 데이터 시작 지점이 돼요. 겹친 subgraph는 묶음이 돼요.</p>
 <textarea id="mdText" aria-label="Mermaid 문법" aria-describedby="mdHint mdMsg" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
 <p id="mdMsg" role="status"></p>
 </section>
@@ -93,7 +93,7 @@ const sample=()=>{
   const N=(id,name,tech,g,x,y,o={})=>({id,name,tech,g,x,y,mode:'all',...o});
   const E=(a,b,label='')=>({id:a+'-'+b,a,b,label});
   return{at:0,
-  groups:[['nb','내 노트북'],['s1','서버 1'],['s2','서버 2'],['s3','서버 3'],['s4','서버 4 · 처리'],['s5','서버 5 · 저장'],['s6','GPU 서버']].map(([id,name],i)=>({id,name,x:40+i*40,y:40})),
+  groups:[['nb','내 노트북'],['s1','서버 1'],['s2','서버 2'],['s3','서버 3'],['s4','서버 4 · 처리'],['s5','서버 5 · 저장'],['s6','GPU 서버']].map(([id,name],i)=>({id,name,x:40+i*40,y:40,p:/^s[123]$/.test(id)?'kc':''})).concat({id:'kc',name:'Kafka 클러스터',x:360,y:-30,p:'',zone:'blue'}),
   nodes:[N('p1','이미지 프로듀서','python','nb',40,180,{start:true,mode:'rr'}),N('p2','센서 프로듀서','python','nb',40,280,{start:true,mode:'rr'}),
   N('b1','broker-1','kafka','s1',400,60),N('b2','broker-2','kafka','s2',400,230),N('b3','broker-3','kafka','s3',400,400),
   N('c1','적재 컨슈머','python','s4',770,60),N('c2','판정 컨슈머','python','s4',770,160),N('api','API 서버','fastapi','s4',770,330,{mode:'seq'}),N('web','웹 화면','streamlit','s4',770,460,{start:true}),
@@ -106,15 +106,22 @@ let ID=new URLSearchParams(location.search).get('id');
 let S;if(ID)S=blank();else{try{S=JSON.parse(localStorage.getItem(KEY))}catch{}if(!valid(S))S=sample()}
 let sel=null,view={x:0,y:0,k:1},undo=[],redo=[],dots=[],counts={},rr={},last=JSON.stringify(S),paths={},queue=[];
 const node=i=>S.nodes.find(n=>n.id===i),group=i=>S.groups.find(g=>g.id===i),edge=i=>S.edges.find(e=>e.id===i);
+// a group is a server, or a zone (zone = colour key) that can hold servers, nodes and other zones; p is the zone it sits in
+const ZONES={gray:['회색','#5c6166'],blue:['파랑','#1668dc'],green:['초록','#00804f'],purple:['보라','#7a35e0'],orange:['주황','#c2410c']};
+const zoneColor=g=>(Object.hasOwn(ZONES,g.zone)?ZONES[g.zone]:ZONES.gray)[1];
+const chain=i=>{const r=[];for(let g=group(i);g&&!r.includes(g.id);g=group(g.p))r.push(g.id);return r}; // itself, then everything around it
+const tidy=()=>{for(const g of S.groups)if(g.zone&&!Object.hasOwn(ZONES,g.zone))g.zone='gray';for(const g of S.groups)if(g.p&&(!group(g.p)?.zone||chain(g.p).includes(g.id)))g.p=''};
+tidy();
 const tip=t=>{$('tip').textContent=t;clearTimeout(tip.t);tip.t=setTimeout(()=>$('tip').textContent='',5000)};
 const ctx=document.createElement('canvas').getContext('2d');
 const cut=(s,w,f)=>{ctx.font=f+' '+FONT;s=String(s||'');if(ctx.measureText(s).width<=w)return s;while(s&&ctx.measureText(s+'…').width>w)s=s.slice(0,-1);return s+'…'};
 const techName=n=>n.tech==='custom'?(n.techName||''):(ICONS[n.tech]?.[0]||'기술명');
 const startColor=n=>COLORS[Math.max(0,S.nodes.filter(m=>m.start).indexOf(n))%COLORS.length];
 // server box wraps its nodes, so it never needs sizing by hand
-const box=(g,skip)=>{const m=S.nodes.filter(n=>n.g===g.id&&n.id!==skip);if(!m.length)return{x:g.x,y:g.y,w:W+2*PAD,h:H+TOP+PAD};
+const box=(g,skip)=>{const m=[...S.nodes.filter(n=>n.g===g.id&&n.id!==skip).map(n=>({x:n.x,y:n.y,w:W,h:H})),...S.groups.filter(k=>k.p===g.id&&k.id!==skip).map(k=>box(k,skip))];
+  if(!m.length)return g.zone?{x:g.x,y:g.y,w:W+6*PAD,h:H+2*TOP+2*PAD}:{x:g.x,y:g.y,w:W+2*PAD,h:H+TOP+PAD};
   const x=Math.min(...m.map(n=>n.x)),y=Math.min(...m.map(n=>n.y));
-  return{x:x-PAD,y:y-TOP,w:Math.max(...m.map(n=>n.x))+W-x+2*PAD,h:Math.max(...m.map(n=>n.y))+H-y+TOP+PAD}};
+  return{x:x-PAD,y:y-TOP,w:Math.max(...m.map(n=>n.x+n.w))-x+2*PAD,h:Math.max(...m.map(n=>n.y+n.h))-y+TOP+PAD}};
 const DIR={r:[1,0],l:[-1,0],b:[0,1],t:[0,-1]};
 const sides=(a,b)=>{const dx=b.x-a.x,dy=b.y-a.y;return Math.abs(dx)>=W*.6&&!(/TB|BT/.test(S.dir)&&Math.abs(dy)>H+30)?(dx>0?['r','l']:['l','r']):(dy>0?['b','t']:['t','b'])};
 const curve=(p,s,q,t)=>{const d=Math.max(36,Math.hypot(q[0]-p[0],q[1]-p[1])*.4),u=DIR[s],v=DIR[t];
@@ -128,7 +135,10 @@ function routes(){ // spread line ends along each side so they don't pile up
       R[i.e.id][i.k]=v?[n.x+(s==='r'?W+g:-g),n.y+H*f]:[n.x+W*f,n.y+(s==='b'?H+g:-g)]})}
   return R}
 function drawLines(){
-  $('groups').innerHTML=S.groups.map(g=>{const b=box(g),on=sel===g.id;return`<g data-g="${esc(g.id)}"><rect class="ghead" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="16" fill="#f3f4f5" fill-opacity=".9" stroke="${on?'#2f7bff':'#c4c9ce'}" stroke-width="${on?2.5:1.5}"/><text x="${b.x+PAD}" y="${b.y+29}" font-size="16" font-weight="700" fill="#111" pointer-events="none">${esc(cut(g.name,b.w-2*PAD,'700 16px'))}</text></g>`}).join('');
+  $('groups').innerHTML=S.groups.map(g=>[chain(g.id).length,g]).sort((a,b)=>a[0]-b[0]).map(([,g])=>{const b=box(g),on=sel===g.id,c=zoneColor(g);
+    // a zone is grabbed by its title or edge, so the space inside still pans the canvas
+    if(g.zone)return`<g data-g="${esc(g.id)}"><rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="20" fill="${c}" fill-opacity=".05" stroke="${on?'#2f7bff':c}" stroke-width="${on?3:2}" stroke-dasharray="9 6" pointer-events="none"/><rect class="ghead" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="20" fill="none" stroke="#000" stroke-opacity="0" stroke-width="16" pointer-events="stroke"/><rect class="ghead" x="${b.x}" y="${b.y}" width="${b.w}" height="${TOP-6}" fill="#000" fill-opacity="0"/><text x="${b.x+PAD}" y="${b.y+30}" font-size="17" font-weight="700" fill="${c}" pointer-events="none">${esc(cut(g.name,b.w-2*PAD,'700 17px'))}</text></g>`;
+    return`<g data-g="${esc(g.id)}"><rect class="ghead" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="16" fill="#f3f4f5" fill-opacity=".9" stroke="${on?'#2f7bff':'#c4c9ce'}" stroke-width="${on?2.5:1.5}"/><text x="${b.x+PAD}" y="${b.y+29}" font-size="16" font-weight="700" fill="#111" pointer-events="none">${esc(cut(g.name,b.w-2*PAD,'700 16px'))}</text></g>`}).join('');
   const R=routes();
   $('edges').innerHTML=S.edges.filter(e=>R[e.id]).map(e=>{const r=R[e.id],d=curve(r.p,r.s,r.q,r.t),c=sel===e.id?'#2f7bff':'#7d858d',[ux,uy]=DIR[r.t],[x,y]=r.q;
     return`<g class="edge" data-e="${esc(e.id)}"><path d="${d}" fill="none" stroke="#000" stroke-opacity="0" stroke-width="18"/><path class="ln" d="${d}" fill="none" stroke="${c}" stroke-width="${sel===e.id?3:1.8}"/><path d="M${x},${y}L${x+ux*10-uy*5},${y+uy*10+ux*5}L${x+ux*10+uy*5},${y+uy*10-ux*5}Z" fill="${c}"/></g>`}).join('');
@@ -157,7 +167,7 @@ function commit(){const now=JSON.stringify({...S,at:0}),old=JSON.stringify({...J
   undo.push(last);if(undo.length>80)undo.shift();redo=[];stamp()}
 function stamp(){S.at=Date.now();last=JSON.stringify(S);if(ID)edited();else try{localStorage.setItem(KEY,last)}catch{}
   $('undo').disabled=!undo.length;$('redo').disabled=!redo.length}
-function restore(j){S=JSON.parse(j);if(sel&&!node(sel)&&!group(sel)&&!edge(sel))sel=null;dots=[];queue=[];draw();panel()}
+function restore(j){S=JSON.parse(j);tidy();if(sel&&!node(sel)&&!group(sel)&&!edge(sel))sel=null;dots=[];queue=[];draw();panel()}
 $('undo').onclick=()=>{if(!undo.length)return;redo.push(last);restore(undo.pop());stamp()};
 $('redo').onclick=()=>{if(!redo.length)return;undo.push(last);restore(redo.pop());stamp()};
 // data flow
@@ -186,51 +196,81 @@ const hit=([x,y])=>S.nodes.findLast(n=>x>n.x-14&&x<n.x+W+14&&y>n.y-14&&y<n.y+H+1
 const select=id=>{sel=id;draw();panel()};
 cv.addEventListener('pointerdown',e=>{if(e.button)return;cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);
   if(pts.size===2){if(drag&&drag.moved&&drag.t!=='pan')commit();$('draft').removeAttribute('d');const[a,b]=[...pts.values()];drag={t:'pinch',d:Math.hypot(a[0]-b[0],a[1]-b[1]),m:[(a[0]+b[0])/2,(a[1]+b[1])/2]};return}
+  if(drawing){drag={t:'zone',p:at(e),sx:e.clientX,sy:e.clientY};return}
   const p=at(e),q=s=>e.target.closest(s),nn=q('.node'),gg=q('[data-g]'),ee=q('.edge'),o={p,sx:e.clientX,sy:e.clientY};
   if(nn){const n=node(nn.dataset.n);drag=q('.play')?{...o,t:'play',n}:q('.port')&&sel===n.id||q('.port')&&e.pointerType==='mouse'?{...o,t:'link',n}:{...o,t:'node',n,items:[n],from:[[n.x,n.y]]}}
   else if(ee)drag={...o,t:'edge',id:ee.dataset.e};
-  else if(gg){const g=group(gg.dataset.g),items=[g,...S.nodes.filter(n=>n.g===g.id)];drag={...o,t:'group',id:g.id,items,from:items.map(i=>[i.x,i.y])}}
+  else if(gg){const g=group(gg.dataset.g),ids=S.groups.filter(k=>chain(k.id).includes(g.id)),items=[...ids,...S.nodes.filter(n=>ids.some(k=>k.id===n.g))];drag={...o,t:'group',id:g.id,items,from:items.map(i=>[i.x,i.y])}}
   else drag={...o,t:'pan',v:{...view}}});
 cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)||!drag)return;pts.set(e.pointerId,[e.clientX,e.clientY]);
   if(drag.t==='pinch'){if(pts.size<2)return;const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2];view.x+=m[0]-drag.m[0];view.y+=m[1]-drag.m[1];zoom(...m,d/drag.d);drag.d=d;drag.m=m;return}
   if(!drag.moved&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<5)return;drag.moved=true;const p=at(e);
   if(drag.t==='pan'){view.x=drag.v.x+e.clientX-drag.sx;view.y=drag.v.y+e.clientY-drag.sy;setView()}
+  else if(drag.t==='zone'){const[x,y]=drag.p;$('draft').setAttribute('d',`M${x},${y}H${p[0]}V${p[1]}H${x}Z`);$('draft').setAttribute('stroke','#2f7bff')}
   else if(drag.items){const g=v=>Math.round(v/10)*10,dx=g(p[0]-drag.p[0]),dy=g(p[1]-drag.p[1]);drag.items.forEach((i,k)=>{i.x=drag.from[k][0]+dx;i.y=drag.from[k][1]+dy;$('nodes').querySelector(`[data-n="${CSS.escape(i.id)}"]`)?.setAttribute('transform',`translate(${i.x} ${i.y})`)});drawLines()}
   else if(drag.t==='link'){const h=hit(p),s=sides(drag.n,{x:p[0]-W/2,y:p[1]-H/2})[0],n=drag.n,c={r:[n.x+W,n.y+H/2],l:[n.x,n.y+H/2],b:[n.x+W/2,n.y+H],t:[n.x+W/2,n.y]}[s];$('draft').setAttribute('d',`M${c}L${p}`);$('draft').setAttribute('stroke',h&&h!==n?'#00915a':'#2f7bff')}});
 const link=(a,b)=>{if(a===b)return;if(S.edges.some(e=>e.a===a&&e.b===b))return tip('이미 연결되어 있어요.');S.edges.push({id:uid(),a,b,label:''});commit();draw()};
+// zones: drag a frame around things to bundle them
+let drawing=false;const setDrawing=v=>{drawing=v;$('addZ').setAttribute('aria-pressed',v);cv.classList.toggle('drawing',v)};
+$('addZ').onclick=()=>{setDrawing(!drawing);if(drawing){select(null);tip('묶을 서버나 노드를 감싸도록 끌어서 테두리를 그려 주세요.')}};
+const inside=(b,x,y)=>x>b.x&&x<b.x+b.w&&y>b.y&&y<b.y+b.h;
+const holder=(x,y,ok,skip)=>S.groups.filter(g=>ok(g)&&inside(box(g,skip),x,y)).map(g=>{const b=box(g,skip);return[b.w*b.h,g]}).sort((a,b)=>a[0]-b[0])[0]?.[1];
+// an emptied box stays where it was
+const leave=i=>{const g=group(i);if(g){const b=box(g);g.x=b.x;g.y=b.y}};
+function bundle(a,b){const r={x:Math.min(a[0],b[0]),y:Math.min(a[1],b[1]),w:Math.abs(a[0]-b[0]),h:Math.abs(a[1]-b[1])};
+  const caught=k=>Math.max(0,Math.min(r.x+r.w,k.x+k.w)-Math.max(r.x,k.x))*Math.max(0,Math.min(r.y+r.h,k.y+k.h)-Math.max(r.y,k.y))>=k.w*k.h*.6;
+  let gs=S.groups.filter(g=>caught(box(g)));const ns=S.nodes.filter(n=>caught({x:n.x,y:n.y,w:W,h:H})),server=n=>{const g=group(n.g);return g&&!g.zone?g:null};
+  let free=ns.filter(n=>!server(n));if(!gs.length&&!free.length)gs=[...new Set(ns.map(server))]; // nodes of a server stand for the server
+  const got=new Set(gs.map(g=>g.id));gs=gs.filter(g=>!chain(g.p).some(i=>got.has(i)));free=free.filter(n=>!chain(n.g).some(i=>got.has(i)));
+  const around=[...gs.map(g=>chain(g.p)),...free.map(n=>chain(n.g))],z={id:uid(),name:'새 묶음',x:Math.round(r.x/10)*10,y:Math.round(r.y/10)*10,zone:'blue'};
+  z.p=around.length?around[0].find(i=>around.every(c=>c.includes(i)))||'':holder(r.x+r.w/2,r.y+r.h/2,g=>g.zone)?.id||'';
+  gs.forEach(g=>leave(g.p));free.forEach(n=>leave(n.g));S.groups.push(z);gs.forEach(g=>g.p=z.id);free.forEach(n=>n.g=z.id);
+  commit();select(z.id);tip(around.length?`${around.length}개를 묶었어요. 오른쪽에서 이름과 색을 바꿔 보세요.`:'빈 묶음이에요. 서버나 노드를 안으로 끌어다 놓으세요.')}
+// puts a node or group into a box chosen in the panel, below what is already there
+function moveInto(o,isNode,to){const t=group(to),b=t&&box(t),empty=t&&!S.nodes.some(n=>n.g===to)&&!S.groups.some(g=>g.p===to),mates=isNode&&t&&!t.zone?S.nodes.filter(n=>n.g===to):[];
+  const from=isNode?o:box(o),ids=isNode?[]:S.groups.filter(k=>chain(k.id).includes(o.id));leave(isNode?o.g:o.p);if(isNode)o.g=to;else o.p=to;if(!t)return;
+  const[x,y]=mates.length?[mates[0].x,Math.max(...mates.map(m=>m.y))+100]:[b.x+PAD,empty?b.y+TOP:b.y+b.h-PAD+28],dx=x-from.x,dy=y-from.y;
+  for(const i of isNode?[o]:[...ids,...S.nodes.filter(n=>ids.some(k=>k.id===n.g))]){i.x+=dx;i.y+=dy}}
 function up(e){if(!pts.delete(e.pointerId)||!drag)return;const d=drag;if(d.t==='pinch'){if(!pts.size)drag=null;return}drag=null;$('draft').removeAttribute('d');
+  if(d.t==='zone'){setDrawing(false);if(e.type!=='pointercancel')bundle(d.p,d.moved?at(e):d.p);return}
   if(d.t==='play'&&!d.moved)fire(d.n);
   else if(d.t==='link'){const h=d.moved&&hit(at(e));if(h)link(d.n.id,h.id);else if(!d.moved)select(d.n.id)}
   else if(!d.moved)select(d.t==='pan'?null:d.t==='node'?d.n.id:d.id);
-  else if(d.items){if(d.t==='node'){const n=d.n,x=n.x+W/2,y=n.y+H/2,g=S.groups.findLast(g=>{const b=box(g,n.id);return x>b.x&&x<b.x+b.w&&y>b.y&&y<b.y+b.h});if(g&&g.id!==n.g){n.g=g.id;tip(`"${g.name}"(으)로 옮겼어요.`)}}commit();draw();panel()}}
+  else if(d.items){if(d.t==='node'){const n=d.n,now=chain(n.g),g=holder(n.x+W/2,n.y+H/2,g=>!now.includes(g.id),n.id);if(g){n.g=g.id;tip(`"${g.name}"(으)로 옮겼어요.`)}}
+    else{const m=group(d.id),b=box(m),now=chain(m.p),bare=g=>!S.nodes.some(n=>n.g===g.id)&&!S.groups.some(k=>k.p===g.id);
+      const g=holder(b.x+b.w/2,b.y+b.h/2,g=>{if(!g.zone||now.includes(g.id)||chain(g.id).includes(m.id))return false;const t=box(g);return!m.zone||bare(g)||t.w*t.h>b.w*b.h},m.id);if(g){m.p=g.id;tip(`"${g.name}"(으)로 옮겼어요.`)}}commit();draw();panel()}}
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('wheel',e=>{e.preventDefault();if(e.ctrlKey||e.metaKey||Math.abs(e.deltaY)>=50&&!e.deltaX)zoom(e.clientX,e.clientY,Math.exp(-Math.max(-60,Math.min(60,e.deltaY))*.004));else{view.x-=e.deltaX;view.y-=e.deltaY;setView()}},{passive:false});
-function remove(){if(!sel)return;S.edges=S.edges.filter(e=>e.id!==sel&&e.a!==sel&&e.b!==sel);S.nodes=S.nodes.filter(n=>n.id!==sel);S.nodes.forEach(n=>{if(n.g===sel)n.g=''});S.groups=S.groups.filter(g=>g.id!==sel);commit();select(null)}
+function remove(){if(!sel)return;S.edges=S.edges.filter(e=>e.id!==sel&&e.a!==sel&&e.b!==sel);S.nodes=S.nodes.filter(n=>n.id!==sel);{const p=group(sel)?.p||'';if(group(sel)){S.nodes.forEach(n=>{if(n.g===sel)n.g=p});S.groups.forEach(g=>{if(g.p===sel)g.p=p})}}S.groups=S.groups.filter(g=>g.id!==sel);commit();select(null)}
 addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;const z=e.key.toLowerCase();
-  if((e.ctrlKey||e.metaKey)&&z==='z'){e.preventDefault();$(e.shiftKey?'redo':'undo').click()}else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();remove()}else if(e.key==='Escape')select(null)});
+  if((e.ctrlKey||e.metaKey)&&z==='z'){e.preventDefault();$(e.shiftKey?'redo':'undo').click()}else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();remove()}else if(e.key==='Escape'){if(drawing){setDrawing(false);drag=null;$('draft').removeAttribute('d')}select(null)}});
 const center=()=>{const r=cv.getBoundingClientRect();return[Math.round(((r.width/2-view.x)/view.k-W/2)/10)*10,Math.round(((r.height/3-view.y)/view.k-H/2)/10)*10]};
 $('addN').onclick=()=>{let[x,y]=center();while(S.nodes.some(n=>Math.abs(n.x-x)<30&&Math.abs(n.y-y)<30)){x+=30;y+=30}const n={id:uid(),name:'새 노드',tech:'airflow',g:'',x,y,mode:'all'};S.nodes.push(n);commit();select(n.id)};
 $('addG').onclick=()=>{let[x,y]=center();while(S.groups.some(g=>Math.abs(g.x-x)<30&&Math.abs(g.y-y)<30)){x+=30;y+=30}const g={id:uid(),name:'새 서버',x,y};S.groups.push(g);commit();select(g.id);tip('노드를 이 상자 안에 끌어다 놓으면 서버에 들어가요.')};
 $('fit').onclick=()=>fit();
 // side panel
 const opts=(l,v)=>l.map(([k,t])=>`<option value="${esc(k)}"${k===v?' selected':''}>${esc(t)}</option>`).join('');
+const pathOf=g=>chain(g.id).reverse().map(i=>group(i).name).join(' › ');
 function panel(){const p=$('panel'),n=node(sel),g=group(sel),e=edge(sel),was=p.hidden;p.hidden=!(n||g||e);if(p.hidden)return void(p.innerHTML='');
   const top=t=>`<div class="top"><h2>${t}</h2><button id="close">닫기</button></div>`,del='<button id="del">삭제</button>';
   if(n)p.innerHTML=top('노드')+`<label>노드 이름<input id="f-name" value="${esc(n.name)}" maxlength="40"></label>
 <label>사용 기술<select id="f-tech">${opts([...Object.entries(ICONS).map(([k,v])=>[k,v[0]]).sort((a,b)=>a[1].localeCompare(b[1])),['custom','직접 입력']],n.tech)}</select></label>
 ${n.tech==='custom'?`<label>기술명<input id="f-techName" value="${esc(n.techName)}" maxlength="40"></label><label>아이콘 이미지<input id="f-img" type="file" accept="image/*"></label>`:''}
-<label>들어갈 서버<select id="f-g">${opts([['','없음'],...S.groups.map(g=>[g.id,g.name])],n.g)}</select></label>
+<label>들어 있는 곳<select id="f-g">${opts([['','없음'],...S.groups.map(g=>[g.id,pathOf(g)])],n.g)}</select></label>
 <label class="chk"><input id="f-start" type="checkbox"${n.start?' checked':''}>데이터 시작 지점</label>
 <label>다음 노드로 보내는 방식<select id="f-mode">${opts([['all','연결된 곳 모두에'],['rr','한 번에 한 곳씩 번갈아'],['seq','연결 순서대로 차례차례']],n.mode)}</select></label>
 <label>여기서 연결할 노드<select id="f-link">${opts([['','선택하세요'],...S.nodes.filter(m=>m!==n).map(m=>[m.id,m.name])],'')}</select></label>
 <div class="row"><button id="dup">복제</button>${del}</div>`;
-  else if(g)p.innerHTML=top('서버')+`<label>서버 이름<input id="f-name" value="${esc(g.name)}" maxlength="40"></label><div class="row">${del}</div>`;
+  else if(g)p.innerHTML=top(g.zone?'묶음':'서버')+`<label>${g.zone?'묶음':'서버'} 이름<input id="f-name" value="${esc(g.name)}" maxlength="40"></label>${g.zone?`<label>색<select id="f-zone">${opts(Object.entries(ZONES).map(([k,v])=>[k,v[0]]),g.zone)}</select></label>`:''}
+<label>바깥 묶음<select id="f-p">${opts([['','없음'],...S.groups.filter(k=>k.zone&&!chain(k.id).includes(g.id)).map(k=>[k.id,pathOf(k)])],g.p||'')}</select></label><div class="row">${g.zone?'<button id="del">묶음 풀기</button>':del}</div>`;
   else p.innerHTML=top('연결선')+`<p style="margin:0">${esc(node(e.a).name)} → ${esc(node(e.b).name)}</p><label>선 위에 쓸 말<input id="f-label" value="${esc(e.label)}" maxlength="30"></label><label class="chk"><input id="f-always" type="checkbox"${e.always?' checked':''}>번갈아 보낼 때도 항상 보내기</label><div class="row"><button id="flip">방향 바꾸기</button>${del}</div>`;
   const o=n||g||e;$('close').onclick=()=>select(null);$('del').onclick=remove;
   for(const k of['name','techName','label'])if($('f-'+k)){$('f-'+k).oninput=v=>{o[k]=v.target.value;draw()};$('f-'+k).onchange=commit}
+  if($('f-zone'))$('f-zone').onchange=v=>{g.zone=v.target.value;commit();draw()};
+  if($('f-p'))$('f-p').onchange=v=>{moveInto(g,false,v.target.value);commit();draw();panel()};
   if($('f-always'))$('f-always').onchange=v=>{e.always=v.target.checked;commit()};
   if($('flip'))$('flip').onclick=()=>{if(S.edges.some(x=>x.a===e.b&&x.b===e.a))return tip('반대 방향 연결이 이미 있어요.');[e.a,e.b]=[e.b,e.a];commit();draw();panel()};
-  if(n){for(const k of['tech','g','mode'])$('f-'+k).onchange=v=>{n[k]=v.target.value;if(k==='g'&&n.g){const m=S.nodes.filter(x=>x.g===n.g&&x!==n),t=group(n.g);if(m.length){n.x=m[0].x;n.y=Math.max(...m.map(x=>x.y))+100}else{n.x=t.x+PAD;n.y=t.y+TOP}}commit();draw();panel()};
+  if(n){for(const k of['tech','g','mode'])$('f-'+k).onchange=v=>{if(k==='g')moveInto(n,true,v.target.value);else n[k]=v.target.value;commit();draw();panel()};
     $('f-start').onchange=v=>{n.start=v.target.checked;commit();draw()};$('f-link').onchange=v=>{link(n.id,v.target.value);v.target.value=''};
     $('dup').onclick=()=>{const m={...n,id:uid(),x:n.x+20,y:n.y+100};S.nodes.push(m);commit();select(m.id)};
     if($('f-img'))$('f-img').onchange=v=>{const f=v.target.files[0];if(!f)return;const u=URL.createObjectURL(f),i=new Image;i.onload=()=>{const c=document.createElement('canvas');c.width=c.height=96;const k=96/Math.max(i.width||96,i.height||96),w=(i.width||96)*k,h=(i.height||96)*k;c.getContext('2d').drawImage(i,(96-w)/2,(96-h)/2,w,h);n.img=c.toDataURL('image/png');URL.revokeObjectURL(u);commit();draw()};i.onerror=()=>tip('이 이미지는 읽을 수 없어요. PNG나 JPG로 시도해 주세요.');i.src=u}}}
@@ -261,18 +301,18 @@ function mdApply(tidy){clearTimeout(md.timer);let d;try{d=FLOW.parse($('mdText')
   if(d.nodes.length>300)return mdSay('노드는 300개까지 그릴 수 있어요.',true);
   const used=new Set([...S.nodes,...S.groups,...S.edges].map(i=>i.id)),id=x=>{let i=md.ids.get(x);if(!i){i=used.has(x)?uid():x;md.ids.set(x,i)}used.add(i);return i};
   const marked=d.nodes.some(n=>n.start),into=new Set(d.edges.map(e=>e.b)),outof=new Set(d.edges.map(e=>e.a));
-  const groups=d.groups.map(g=>({x:0,y:0,...group(id(g.id)),id:id(g.id),name:g.name}));
+  const groups=d.groups.map(g=>({x:0,y:0,...group(id(g.id)),id:id(g.id),name:g.name,p:g.p&&id(g.p),zone:g.zone}));
   const nodes=d.nodes.map(n=>({x:0,y:0,mode:'all',...node(id(n.id)),id:id(n.id),name:n.name,...techOf(n),g:n.g&&id(n.g),start:marked?n.start:outof.has(n.id)&&!into.has(n.id)}));
   const edges=d.edges.map(e=>{const a=id(e.a),b=id(e.b);return{id:uid(),...S.edges.find(x=>x.a===a&&x.b===b),a,b,label:e.label}});
   // hand-placed nodes stay put; a drawing that is new or changed direction is laid out as a whole
   const old=nodes.filter(n=>node(n.id)),byHand=old.some(n=>{const p=md.placed.get(n.id);return!p||p[0]!==n.x||p[1]!==n.y});
   const whole=tidy||(S.dir||'LR')!==d.dir||nodes.length-old.length>old.length||!byHand;
-  const loose=whole?nodes:nodes.filter(n=>{const o=node(n.id);return!o||(o.g||'')!==n.g}),newG=groups.filter(g=>whole||!group(g.id));
+  const loose=whole?nodes:nodes.filter(n=>{const o=node(n.id);return!o||(o.g||'')!==n.g}),kept=new Set(nodes.filter(n=>!loose.includes(n)).flatMap(n=>{const r=[];for(let g=groups.find(k=>k.id===n.g);g;g=groups.find(k=>k.id===g.p))r.push(g.id);return r})),newG=groups.filter(g=>whole||!group(g.id)&&!kept.has(g.id));
   let moved=false;const put=(i,x,y)=>{if(i.x!==x||i.y!==y)moved=true;i.x=x;i.y=y};
   if(loose.length||newG.length){const rest=[];
     for(const n of loose){const m=!whole&&n.g?nodes.filter(k=>k.g===n.g&&!loose.includes(k)):[];
       if(m.length){put(n,m[0].x,Math.max(...m.map(k=>k.y))+100);loose[loose.indexOf(n)]=null}else rest.push(n)}
-    const at=FLOW.layout({nodes:rest.map(n=>({...n,g:newG.some(g=>g.id===n.g)?n.g:''})),groups:newG,edges:edges.filter(e=>rest.some(n=>n.id===e.a)&&rest.some(n=>n.id===e.b)),dir:d.dir},SIZE);
+    const at=FLOW.layout({nodes:rest.map(n=>({...n,g:newG.some(g=>g.id===n.g)?n.g:''})),groups:newG.map(g=>({...g,p:newG.some(k=>k.id===g.p)?g.p:''})),edges:edges.filter(e=>rest.some(n=>n.id===e.a)&&rest.some(n=>n.id===e.b)),dir:d.dir},SIZE);
     let dx=0,dy=0;if(!whole){const b=bounds();dx=Math.round(b.x/10)*10;dy=Math.round((b.y+b.h)/10)*10+60}
     for(const n of rest){const[x,y]=at.nodes.get(n.id);put(n,x+dx,y+dy)}for(const g of newG){const[x,y]=at.groups.get(g.id);put(g,x+dx,y+dy)}
     if(whole)md.placed=new Map(nodes.map(n=>[n.id,[n.x,n.y]]))}

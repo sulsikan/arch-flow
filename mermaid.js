@@ -53,6 +53,7 @@ window.FLOW = (() => {
     if (rest) list[0].text = rest; else list.shift();
 
     const nodes = new Map(), groups = new Map(), edges = [], stack = [], edgeIds = new Set(), notes = new Set();
+    const marks = new Map();
     let auto = 0;
 
     const touch = id => {
@@ -130,13 +131,14 @@ window.FLOW = (() => {
         const t = (m[1] || '').trim(), k = /^([^\s["]+)\s*\[([\s\S]*)\]$/.exec(t);
         let id = k ? k[1] : clean(t).join(' ');
         if (!id) id = `subgraph${++auto}`;
-        if (stack.length) notes.add('겹친 서버 상자는 풀어서 나란히 그렸어요.');
-        if (!groups.has(id)) groups.set(id, { id, name: (k ? clean(k[2]).join(' ') : clean(t).join(' ')) || '서버' });
+        if (!groups.has(id)) groups.set(id, { id, name: (k ? clean(k[2]).join(' ') : clean(t).join(' ')) || '서버', p: stack.at(-1)?.id || '', zone: '' });
         stack.push({ id, line });
       } else if (text === 'end') {
         if (!stack.pop()) throw new FlowError(line, '짝이 없는 "end"예요.');
       } else if ((m = /^class\s+(\S+(?:\s*,\s*\S+)*)\s+([\w-]+)$/.exec(text))) {
-        if (m[2] === 'start') for (const id of m[1].split(',')) touch(id.trim()).start = true;
+        const zone = /^zone(Gray|Blue|Green|Purple|Orange)?$/.exec(m[2]);
+        if (zone) for (const id of m[1].split(',')) marks.set(id.trim(), (zone[1] || 'gray').toLowerCase());
+        else if (m[2] === 'start') for (const id of m[1].split(',')) touch(id.trim()).start = true;
       } else if (/^(direction\s+(TB|TD|BT|RL|LR)|(style|linkStyle|classDef|click)\s[\s\S]*|acc(Title|Descr)\s*[:{][\s\S]*)$/.test(text)) {
         continue;
       } else if ((m = /^([\w-]+)@\{/.exec(text)) && edgeIds.has(m[1])) {
@@ -145,8 +147,10 @@ window.FLOW = (() => {
     }
     if (stack.length) throw new FlowError(stack.at(-1).line, 'subgraph를 닫는 "end"가 없어요.');
 
+    // 다른 상자를 품은 subgraph는 묶음, 나머지는 서버입니다. class로 묶음과 색을 정할 수 있습니다.
+    for (const g of groups.values()) { if (marks.has(g.id)) g.zone = marks.get(g.id); if (g.p && !groups.get(g.p).zone) groups.get(g.p).zone = marks.get(g.p) || 'gray'; }
     // 서버 상자 이름을 선 끝에 쓰면 노드가 아니라 상자를 가리킵니다. 이 편집기는 노드끼리만 잇습니다.
-    for (const id of groups.keys()) if (nodes.has(id)) { nodes.delete(id); notes.add('서버 상자에 바로 이은 선은 그리지 않았어요.'); }
+    for (const id of groups.keys()) if (nodes.has(id)) { nodes.delete(id); notes.add('상자에 바로 이은 선은 그리지 않았어요.'); }
     const seen = new Map();
     for (const e of edges) {
       if (!nodes.has(e.a) || !nodes.has(e.b)) continue;
@@ -174,9 +178,16 @@ window.FLOW = (() => {
     for (const g of doc.groups) name(g.id, 'g');
     const one = n => `${names.get('n' + n.id)}[${n.tech ? q(n.name || ' ').slice(0, -1) + '<br/>' + q(n.tech).slice(1) : q(n.name || ' ')}]${n.start ? ':::start' : ''}`;
     const out = [`flowchart ${doc.dir || 'LR'}`], has = new Set(doc.groups.map(g => g.id));
-    for (const g of doc.groups) out.push(`  subgraph ${names.get('g' + g.id)}[${q(g.name || ' ')}]`, ...doc.nodes.filter(n => n.g === g.id).map(n => '    ' + one(n)), '  end');
+    const inside = (g, pad) => {
+      out.push(`${pad}subgraph ${names.get('g' + g.id)}[${q(g.name || ' ')}]`);
+      for (const k of doc.groups) if (k.p === g.id) inside(k, pad + '  ');
+      for (const n of doc.nodes) if (n.g === g.id) out.push(`${pad}  ${one(n)}`);
+      out.push(`${pad}end`);
+    };
+    for (const g of doc.groups) if (!has.has(g.p)) inside(g, '  ');
     for (const n of doc.nodes) if (!has.has(n.g)) out.push('  ' + one(n));
     for (const e of doc.edges) if (names.has('n' + e.a) && names.has('n' + e.b)) out.push(`  ${names.get('n' + e.a)} -->${e.label ? `|${q(e.label)}|` : ''} ${names.get('n' + e.b)}`);
+    for (const g of doc.groups) if (g.zone) out.push(`  class ${names.get('g' + g.id)} zone${g.zone === 'gray' ? '' : g.zone[0].toUpperCase() + g.zone.slice(1)}`);
     return { text: out.join('\n') + '\n', ids };
   }
 
@@ -223,26 +234,33 @@ window.FLOW = (() => {
     return { at, w: wide ? main : total, h: wide ? total : main };
   }
 
-  // 서버 상자 안을 먼저 배치하고, 상자와 바깥 노드를 다시 배치합니다.
+  // 안쪽 상자부터 배치하고, 크기가 정해진 상자를 바깥에서 다시 배치합니다.
   function layout({ nodes, groups, edges, dir }, { W, H, PAD, TOP }) {
-    const labelled = edges.some(e => e.label), wide = dir === 'LR' || dir === 'RL';
-    const gap = wide ? (labelled ? 210 : 130) : 100, home = new Map(), inner = new Map(), units = [];
-    for (const g of groups) {
-      const own = nodes.filter(n => n.g === g.id), set = new Set(own.map(n => n.id));
-      const r = layers(own.map(n => ({ id: n.id, w: W, h: H })), edges.filter(e => set.has(e.a) && set.has(e.b)).map(e => [e.a, e.b]), dir, wide ? gap : 80, 28);
-      own.forEach(n => home.set(n.id, 'g:' + g.id));
-      inner.set(g.id, r);
-      units.push({ id: 'g:' + g.id, w: (own.length ? r.w : W) + 2 * PAD, h: (own.length ? r.h : H) + TOP + PAD });
+    const labelled = edges.some(e => e.label), wide = dir === 'LR' || dir === 'RL', gap = wide ? (labelled ? 210 : 130) : 100;
+    const byId = new Map(groups.map(g => [g.id, g])), home = new Map(nodes.map(n => [n.id, n.g]));
+    // 노드에서 바깥으로 가며 지나는 상자들: ['n:노드', 'g:서버', 'g:묶음']
+    const path = new Map(nodes.map(n => { const r = ['n:' + n.id]; for (let g = byId.get(home.get(n.id)); g; g = byId.get(g.p)) r.push('g:' + g.id); return [n.id, r]; }));
+    const within = (id, box) => { const r = path.get(id), k = box ? r.indexOf('g:' + box) : r.length; return k > 0 ? r[k - 1] : null; };
+    const inner = new Map();
+    function arrange(box) {
+      const items = groups.filter(g => (g.p || '') === box).map(g => {
+        const r = arrange(g.id), some = r.at.size > 0;
+        return { id: 'g:' + g.id, w: some ? r.w + 2 * PAD : W + (g.zone ? 6 : 2) * PAD, h: some ? r.h + TOP + PAD : g.zone ? H + 2 * TOP + 2 * PAD : H + TOP + PAD };
+      });
+      for (const n of nodes) if ((n.g || '') === box) items.push({ id: 'n:' + n.id, w: W, h: H });
+      const links = edges.map(e => [within(e.a, box), within(e.b, box)]).filter(([a, b]) => a && b && a !== b);
+      const server = box && !byId.get(box).zone, r = layers(items, links, dir, server && !wide ? 80 : gap, server ? 28 : 40);
+      inner.set(box, r);
+      return r;
     }
-    for (const n of nodes) if (!home.has(n.id)) { home.set(n.id, 'n:' + n.id); units.push({ id: 'n:' + n.id, w: W, h: H }); }
-    const outer = layers(units, edges.map(e => [home.get(e.a), home.get(e.b)]), dir, gap, 40).at;
+    arrange('');
     const g10 = v => Math.round(v / 10) * 10, out = { nodes: new Map(), groups: new Map() };
-    for (const g of groups) {
-      const [x, y] = outer.get('g:' + g.id).map(g10);
-      out.groups.set(g.id, [x, y]);
-      for (const [id, p] of inner.get(g.id).at) out.nodes.set(id, [x + PAD + g10(p[0]), y + TOP + g10(p[1])]);
-    }
-    for (const n of nodes) if (!out.nodes.has(n.id)) out.nodes.set(n.id, outer.get('n:' + n.id).map(g10));
+    (function put(box, x, y) {
+      for (const [key, p] of inner.get(box).at) {
+        const id = key.slice(2), to = [x + g10(p[0]), y + g10(p[1])];
+        if (key[0] === 'n') out.nodes.set(id, to); else { out.groups.set(id, to); put(id, to[0] + PAD, to[1] + TOP); }
+      }
+    })('', 0, 0);
     return out;
   }
 
