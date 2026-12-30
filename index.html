@@ -27,21 +27,24 @@ header input{width:90px;accent-color:#111}
 <header>
 <h1>데이터 흐름 구성도</h1>
 <span id="sync" role="status" hidden></span>
+<span class="gap"></span>
 <button class="main" id="send">데이터 보내기</button>
 <button id="loop" aria-pressed="false">계속 보내기</button>
 <label for="speed">속도<input id="speed" type="range" min="0.3" max="2.5" step="0.1" value="1"></label>
-<span class="gap"></span>
-<button id="share" hidden>공유 링크 만들기</button>
-<button id="addN">노드 추가</button><button id="addG">서버 추가</button>
-<button id="undo" disabled>되돌리기</button><button id="redo" disabled>다시</button>
-<button id="fit">전체 보기</button>
-<button id="fresh" hidden>새 그림</button>
-<button id="png" hidden>PNG 저장</button><button id="svgx" hidden>SVG 저장</button>
-<button id="jsonOut">파일로 저장</button><button id="jsonIn">파일 열기</button><input id="jsonFile" type="file" accept=".json,application/json" hidden>
 </header>
 <style>
 main{flex:1;min-height:0;display:flex;position:relative}
-#cv{flex:1;width:100%;height:100%;touch-action:none;background:radial-gradient(#dfe2e5 1px,transparent 1px) 0 0/22px 22px;cursor:grab;user-select:none;-webkit-user-select:none;outline:0}
+nav{width:168px;flex:none;border-right:1px solid var(--line);padding:4px 12px 16px;overflow-y:auto;background:#fff}
+nav section{display:flex;flex-direction:column;gap:6px}
+nav h2{margin:14px 0 0;font-size:13px;font-weight:500;color:var(--mut)}
+nav button{min-height:40px;padding:0 12px;font-size:15px;text-align:left}
+nav .pair{display:flex;gap:6px}nav .pair button{flex:1;padding:0 4px;text-align:center}
+#md{width:340px;flex:none;display:flex;flex-direction:column;gap:8px;padding:16px;border-right:1px solid var(--line);background:#fff}#md[hidden]{display:none}
+#md .top{display:flex;align-items:center;gap:6px}#md .top button{min-height:40px;padding:0 12px;font-size:15px}#md h2{font-size:17px;margin:0;flex:1}
+#md p{margin:0;font-size:14px;color:var(--mut)}#mdMsg.bad{color:#c22f00}
+#mdText{flex:1;min-height:80px;resize:none;padding:12px;border:1px solid var(--line);border-radius:10px;font:14px/1.6 ui-monospace,Menlo,Consolas,"Noto Sans KR",monospace;color:var(--ink);background:#fff;white-space:pre;overflow:auto;tab-size:2}
+#stage{flex:1;position:relative;overflow:hidden}
+#cv{display:block;width:100%;height:100%;touch-action:none;background:radial-gradient(#dfe2e5 1px,transparent 1px) 0 0/22px 22px;cursor:grab;user-select:none;-webkit-user-select:none;outline:0}
 .node,.ghead{cursor:move}.edge{cursor:pointer}.port{cursor:crosshair}.play{cursor:pointer}
 .node .port{opacity:0}.node:hover .port,.node.sel .port{opacity:1}
 #tip{position:absolute;left:16px;bottom:14px;margin:0;padding:6px 12px;background:#fffd;border-radius:8px;font-size:14px;color:var(--mut);pointer-events:none;max-width:calc(100% - 32px)}
@@ -55,14 +58,30 @@ aside input[type=file]{height:auto;padding:10px;font-size:14px}
 aside .chk{display:flex;gap:10px;align-items:center;min-height:44px;color:var(--ink);font-size:16px}
 aside .chk input{width:20px;height:20px;accent-color:#111}
 aside .row{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}aside .row button{flex:1}
-@media(max-width:760px){aside{position:absolute;left:0;right:0;bottom:0;width:auto;max-height:52%;border:0;border-top:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -8px 30px #0002}}
+@media(max-width:760px){main{flex-direction:column}
+nav{width:auto;display:flex;gap:6px;padding:8px 12px;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}nav section{flex-direction:row;flex:none}nav h2{display:none}nav .pair button{padding:0 12px}
+#stage{min-height:0}#md{order:1;width:auto;height:50%;border:0;border-top:1px solid var(--line)}
+aside{z-index:2;position:absolute;left:0;right:0;bottom:0;width:auto;max-height:52%;border:0;border-top:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -8px 30px #0002}}
 </style>
-<main><svg id="cv" tabindex="0" role="application" aria-label="구성도 편집 화면"><g id="view"><g id="groups"></g><g id="edges"></g><g id="nodes"></g><g id="dots"></g><path id="draft" fill="none" stroke="#2f7bff" stroke-width="2.5" stroke-dasharray="6 5"/></g></svg>
+<main>
+<nav aria-label="편집 도구">
+<section><h2>추가</h2><button id="addN">노드 추가</button><button id="addG">서버 추가</button><button id="mdBtn" aria-pressed="false" aria-controls="md">Mermaid 입력</button></section>
+<section><h2>편집</h2><div class="pair"><button id="undo" disabled>되돌리기</button><button id="redo" disabled>다시</button></div><button id="fit">전체 보기</button></section>
+<section id="net" hidden><h2>공유</h2><button id="share">공유 링크 만들기</button><button id="fresh">새 그림</button></section>
+<section><h2>파일</h2><button id="jsonOut">파일로 저장</button><button id="jsonIn">파일 열기</button><button id="png">PNG 저장</button><button id="svgx">SVG 저장</button><input id="jsonFile" type="file" accept=".json,application/json" hidden></section>
+</nav>
+<section id="md" aria-label="Mermaid 입력" hidden>
+<div class="top"><h2>Mermaid 입력</h2><button id="mdLay">다시 배치</button><button id="mdClose">닫기</button></div>
+<p id="mdHint">쓰는 대로 그림에 반영돼요. 이름 뒤에 &lt;br/&gt;로 기술명을 적고, :::start를 붙이면 데이터 시작 지점이 돼요.</p>
+<textarea id="mdText" aria-label="Mermaid 문법" aria-describedby="mdHint mdMsg" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+<p id="mdMsg" role="status"></p>
+</section>
+<div id="stage"><svg id="cv" tabindex="0" role="application" aria-label="구성도 편집 화면"><g id="view"><g id="groups"></g><g id="edges"></g><g id="nodes"></g><g id="dots"></g><path id="draft" fill="none" stroke="#2f7bff" stroke-width="2.5" stroke-dasharray="6 5"/></g></svg>
 <p id="tip" role="status">예시 구성이에요. 노드를 끌면 선이 따라와요.</p>
-<div id="note" role="alert" hidden></div>
+<div id="note" role="alert" hidden></div></div>
 <aside id="panel" hidden></aside></main>
 <script src="config.js"></script>
-<script src="icons.js"></script>
+<script src="icons.js"></script><script src="mermaid.js"></script>
 <script>{
 const W=236,H=72,PAD=20,TOP=46,KEY='flow-diagram-v1',$=i=>document.getElementById(i);
 const COLORS=['#f0531c','#1677ff','#8a3ffc','#00915a','#d6249f','#b07800'];
@@ -89,14 +108,14 @@ const node=i=>S.nodes.find(n=>n.id===i),group=i=>S.groups.find(g=>g.id===i),edge
 const tip=t=>{$('tip').textContent=t;clearTimeout(tip.t);tip.t=setTimeout(()=>$('tip').textContent='',5000)};
 const ctx=document.createElement('canvas').getContext('2d');
 const cut=(s,w,f)=>{ctx.font=f+' '+FONT;s=String(s||'');if(ctx.measureText(s).width<=w)return s;while(s&&ctx.measureText(s+'…').width>w)s=s.slice(0,-1);return s+'…'};
-const techName=n=>n.tech==='custom'?(n.techName||'기술명'):(ICONS[n.tech]?.[0]||'기술명');
+const techName=n=>n.tech==='custom'?(n.techName||''):(ICONS[n.tech]?.[0]||'기술명');
 const startColor=n=>COLORS[Math.max(0,S.nodes.filter(m=>m.start).indexOf(n))%COLORS.length];
 // server box wraps its nodes, so it never needs sizing by hand
 const box=(g,skip)=>{const m=S.nodes.filter(n=>n.g===g.id&&n.id!==skip);if(!m.length)return{x:g.x,y:g.y,w:W+2*PAD,h:H+TOP+PAD};
   const x=Math.min(...m.map(n=>n.x)),y=Math.min(...m.map(n=>n.y));
   return{x:x-PAD,y:y-TOP,w:Math.max(...m.map(n=>n.x))+W-x+2*PAD,h:Math.max(...m.map(n=>n.y))+H-y+TOP+PAD}};
 const DIR={r:[1,0],l:[-1,0],b:[0,1],t:[0,-1]};
-const sides=(a,b)=>{const dx=b.x-a.x,dy=b.y-a.y;return Math.abs(dx)>=W*.6?(dx>0?['r','l']:['l','r']):(dy>0?['b','t']:['t','b'])};
+const sides=(a,b)=>{const dx=b.x-a.x,dy=b.y-a.y;return Math.abs(dx)>=W*.6&&!(/TB|BT/.test(S.dir)&&Math.abs(dy)>H+30)?(dx>0?['r','l']:['l','r']):(dy>0?['b','t']:['t','b'])};
 const curve=(p,s,q,t)=>{const d=Math.max(36,Math.hypot(q[0]-p[0],q[1]-p[1])*.4),u=DIR[s],v=DIR[t];
   return`M${p}C${p[0]+u[0]*d},${p[1]+u[1]*d} ${q[0]+v[0]*d},${q[1]+v[1]*d} ${q}`};
 function routes(){ // spread line ends along each side so they don't pile up
@@ -117,17 +136,17 @@ function drawLines(){
 function icon(n){const i=ICONS[n.tech];
   if(i)return`<path transform="translate(16 18) scale(1.5)" d="${i[2]}" fill="${i[1]}"/>`;
   if(/^data:image\/png;base64,[\w+/=]+$/.test(n.img||''))return`<image x="16" y="18" width="36" height="36" href="${n.img}"/>`;
-  return`<rect x="16" y="18" width="36" height="36" rx="8" fill="#111"/><text x="34" y="43" text-anchor="middle" font-size="19" font-weight="700" fill="#fff">${esc(techName(n)[0])}</text>`}
+  return`<rect x="16" y="18" width="36" height="36" rx="8" fill="#111"/><text x="34" y="43" text-anchor="middle" font-size="19" font-weight="700" fill="#fff">${esc([...(techName(n)||n.name||'?')][0])}</text>`}
 function drawNodes(){
   $('nodes').innerHTML=S.nodes.map(n=>{const on=sel===n.id,w=W-66-(n.start?48:12);
-    return`<g class="node${on?' sel':''}" data-n="${esc(n.id)}" transform="translate(${n.x} ${n.y})"><rect class="bx" width="${W}" height="${H}" rx="12" fill="#fff" stroke="${on?'#2f7bff':'#111'}" stroke-width="${on?3:1.5}"/>${icon(n)}<text x="66" y="32" font-size="16" font-weight="700" fill="#111">${esc(cut(n.name,w,'700 16px'))}</text><text x="66" y="53" font-size="14" fill="#5c6166">${esc(cut(techName(n),w,'400 14px'))}</text>`+
+    return`<g class="node${on?' sel':''}" data-n="${esc(n.id)}" transform="translate(${n.x} ${n.y})"><rect class="bx" width="${W}" height="${H}" rx="12" fill="#fff" stroke="${on?'#2f7bff':'#111'}" stroke-width="${on?3:1.5}"/>${icon(n)}<text x="66" y="${techName(n)?32:42}" font-size="16" font-weight="700" fill="#111">${esc(cut(n.name,w,'700 16px'))}</text><text x="66" y="53" font-size="14" fill="#5c6166">${esc(cut(techName(n),w,'400 14px'))}</text>`+
     (n.start?`<g class="play ui" data-play="1"><circle cx="${W-28}" cy="36" r="17" fill="${startColor(n)}"/><path d="M${W-33},28v16l13,-8z" fill="#fff"/></g>`:'')+
     `<g class="cnt ui"></g>`+[[W,H/2],[0,H/2],[W/2,0],[W/2,H]].map(([x,y])=>`<g class="port ui" data-port="1"><circle cx="${x}" cy="${y}" r="17" fill="#000" fill-opacity="0"/><circle cx="${x}" cy="${y}" r="7" fill="#fff" stroke="#2f7bff" stroke-width="2.5"/></g>`).join('')+`</g>`}).join('');
   Object.keys(counts).forEach(badge)}
 function badge(id){const g=$('nodes').querySelector(`[data-n="${CSS.escape(id)}"] .cnt`);if(!g)return;const t=String(counts[id]),w=t.length*8+16;
   g.innerHTML=`<rect x="${W-w-10}" y="-11" width="${w}" height="22" rx="11" fill="#b8f5d0" stroke="#111"/><text x="${W-10-w/2}" y="5" font-size="13" font-weight="700" text-anchor="middle" fill="#111">${t}</text>`}
 const setView=()=>{$('view').setAttribute('transform',`translate(${view.x} ${view.y}) scale(${view.k})`);$('cv').style.backgroundPosition=`${view.x}px ${view.y}px`;$('cv').style.backgroundSize=`${22*view.k}px ${22*view.k}px`};
-const draw=()=>{drawLines();drawNodes();$('undo').disabled=!undo.length;$('redo').disabled=!redo.length};
+const draw=()=>{drawLines();drawNodes();$('undo').disabled=!undo.length;$('redo').disabled=!redo.length;mdSync()};
 const bounds=()=>{const b=[...S.groups.map(g=>box(g)),...S.nodes.map(n=>({x:n.x,y:n.y,w:W,h:H}))];if(!b.length)return{x:0,y:0,w:600,h:400};
   const x=Math.min(...b.map(i=>i.x)),y=Math.min(...b.map(i=>i.y));return{x,y,w:Math.max(...b.map(i=>i.x+i.w))-x,h:Math.max(...b.map(i=>i.y+i.h))-y}};
 function fit(min=0){const b=bounds(),r=$('cv').getBoundingClientRect(),k=Math.min(1.2,Math.max(min,Math.min((r.width-40)/b.w,(r.height-60)/b.h)));
@@ -186,7 +205,7 @@ function up(e){if(!pts.delete(e.pointerId)||!drag)return;const d=drag;if(d.t==='
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('wheel',e=>{e.preventDefault();if(e.ctrlKey||e.metaKey||Math.abs(e.deltaY)>=50&&!e.deltaX)zoom(e.clientX,e.clientY,Math.exp(-Math.max(-60,Math.min(60,e.deltaY))*.004));else{view.x-=e.deltaX;view.y-=e.deltaY;setView()}},{passive:false});
 function remove(){if(!sel)return;S.edges=S.edges.filter(e=>e.id!==sel&&e.a!==sel&&e.b!==sel);S.nodes=S.nodes.filter(n=>n.id!==sel);S.nodes.forEach(n=>{if(n.g===sel)n.g=''});S.groups=S.groups.filter(g=>g.id!==sel);commit();select(null)}
-addEventListener('keydown',e=>{if(/INPUT|SELECT/.test(e.target.tagName))return;const z=e.key.toLowerCase();
+addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;const z=e.key.toLowerCase();
   if((e.ctrlKey||e.metaKey)&&z==='z'){e.preventDefault();$(e.shiftKey?'redo':'undo').click()}else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();remove()}else if(e.key==='Escape')select(null)});
 const center=()=>{const r=cv.getBoundingClientRect();return[Math.round(((r.width/2-view.x)/view.k-W/2)/10)*10,Math.round(((r.height/3-view.y)/view.k-H/2)/10)*10]};
 $('addN').onclick=()=>{let[x,y]=center();while(S.nodes.some(n=>Math.abs(n.x-x)<30&&Math.abs(n.y-y)<30)){x+=30;y+=30}const n={id:uid(),name:'새 노드',tech:'airflow',g:'',x,y,mode:'all'};S.nodes.push(n);commit();select(n.id)};
@@ -221,12 +240,50 @@ function svgText(){const b=bounds(),m=30,s=cv.cloneNode(true);s.querySelectorAll
 function clean(){const o=sel;sel=null;draw();const r=svgText();sel=o;draw();return r}
 const png=()=>new Promise((ok,no)=>{const{t,w,h}=clean(),i=new Image;i.onload=()=>{const k=Math.min(2,8000/Math.max(w,h)),c=document.createElement('canvas');c.width=w*k;c.height=h*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);c.toBlob(b=>b?ok(b):no(),'image/png')};i.onerror=no;i.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(t)});
 const save=(name,blob)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
-$('png').hidden=$('svgx').hidden=false;
 $('png').onclick=async()=>{try{save('architecture.png',await png())}catch{tip('이미지로 바꾸지 못했어요. SVG로 저장해 보세요.')}};
 $('svgx').onclick=()=>save('architecture.svg',new Blob([clean().t],{type:'image/svg+xml'}));
 $('jsonOut').onclick=()=>save('architecture.json',new Blob([JSON.stringify(S,null,2)],{type:'application/json'}));
 $('jsonIn').onclick=()=>$('jsonFile').click();
 $('jsonFile').onchange=async v=>{const f=v.target.files[0];v.target.value='';if(!f)return;try{const d=JSON.parse(await f.text());if(!valid(d))throw 0;undo.push(last);redo=[];S=d;stamp();restore(last);fit()}catch{tip('이 편집기에서 저장한 파일이 아니에요.')}};
+// Mermaid: the text and the drawing mirror each other while the panel is open
+const md={ids:new Map(),seen:'',placed:new Map(),fresh:true,timer:0},SIZE={W,H,PAD,TOP};
+const mdOut=()=>FLOW.write({dir:S.dir,groups:S.groups,edges:S.edges,nodes:S.nodes.map(n=>({...n,tech:techName(n)}))});
+const mdSay=(t,bad)=>{$('mdMsg').textContent=t;$('mdMsg').className=bad?'bad':''};
+// rewrites the text only when the drawing changed some other way, so the user's own wording stays
+function mdSync(){if($('md').hidden)return;const w=mdOut();if(w.text===md.seen)return;clearTimeout(md.timer);md.seen=w.text;md.ids=w.ids;md.fresh=true;$('mdText').value=w.text;mdSay('')}
+const ALIAS={postgres:'postgresql',k8s:'kubernetes',elastic:'elasticsearch',mongo:'mongodb','scikit-learn':'sklearn','hugging face':'huggingface'};
+const TECHS=[...Object.entries(ICONS).flatMap(([k,v])=>[[k,k],[v[0].toLowerCase(),k]]),...Object.entries(ALIAS)];
+function techOf(n){const t=n.tech.toLowerCase();if(t){const k=TECHS.find(x=>x[0]===t);return k?{tech:k[1],techName:''}:{tech:'custom',techName:n.tech}}
+  const words=` ${(n.name+' '+n.id).toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ')} `,k=TECHS.find(x=>new RegExp(`[^a-z0-9]${x[0].replace(/[^a-z0-9]+/g,' ')}[^a-z]`).test(words));return{tech:k?k[1]:'custom',techName:''}}
+function mdApply(tidy){clearTimeout(md.timer);let d;try{d=FLOW.parse($('mdText').value)}catch(e){if(!e.line)throw e;return mdSay(e.message+' 고치면 다시 반영돼요.',true)}
+  if(!d.nodes.length&&!d.groups.length)return mdSay('노드를 적으면 그림에 반영돼요. 예: A[웹] --> B[API]');
+  if(d.nodes.length>300)return mdSay('노드는 300개까지 그릴 수 있어요.',true);
+  const used=new Set([...S.nodes,...S.groups,...S.edges].map(i=>i.id)),id=x=>{let i=md.ids.get(x);if(!i){i=used.has(x)?uid():x;md.ids.set(x,i)}used.add(i);return i};
+  const marked=d.nodes.some(n=>n.start),into=new Set(d.edges.map(e=>e.b)),outof=new Set(d.edges.map(e=>e.a));
+  const groups=d.groups.map(g=>({x:0,y:0,...group(id(g.id)),id:id(g.id),name:g.name}));
+  const nodes=d.nodes.map(n=>({x:0,y:0,mode:'all',...node(id(n.id)),id:id(n.id),name:n.name,...techOf(n),g:n.g&&id(n.g),start:marked?n.start:outof.has(n.id)&&!into.has(n.id)}));
+  const edges=d.edges.map(e=>{const a=id(e.a),b=id(e.b);return{id:uid(),...S.edges.find(x=>x.a===a&&x.b===b),a,b,label:e.label}});
+  // hand-placed nodes stay put; a drawing that is new or changed direction is laid out as a whole
+  const old=nodes.filter(n=>node(n.id)),byHand=old.some(n=>{const p=md.placed.get(n.id);return!p||p[0]!==n.x||p[1]!==n.y});
+  const whole=tidy||(S.dir||'LR')!==d.dir||nodes.length-old.length>old.length||!byHand;
+  const loose=whole?nodes:nodes.filter(n=>{const o=node(n.id);return!o||(o.g||'')!==n.g}),newG=groups.filter(g=>whole||!group(g.id));
+  let moved=false;const put=(i,x,y)=>{if(i.x!==x||i.y!==y)moved=true;i.x=x;i.y=y};
+  if(loose.length||newG.length){const rest=[];
+    for(const n of loose){const m=!whole&&n.g?nodes.filter(k=>k.g===n.g&&!loose.includes(k)):[];
+      if(m.length){put(n,m[0].x,Math.max(...m.map(k=>k.y))+100);loose[loose.indexOf(n)]=null}else rest.push(n)}
+    const at=FLOW.layout({nodes:rest.map(n=>({...n,g:newG.some(g=>g.id===n.g)?n.g:''})),groups:newG,edges:edges.filter(e=>rest.some(n=>n.id===e.a)&&rest.some(n=>n.id===e.b)),dir:d.dir},SIZE);
+    let dx=0,dy=0;if(!whole){const b=bounds();dx=Math.round(b.x/10)*10;dy=Math.round((b.y+b.h)/10)*10+60}
+    for(const n of rest){const[x,y]=at.nodes.get(n.id);put(n,x+dx,y+dy)}for(const g of newG){const[x,y]=at.groups.get(g.id);put(g,x+dx,y+dy)}
+    if(whole)md.placed=new Map(nodes.map(n=>[n.id,[n.x,n.y]]))}
+  S={...S,dir:d.dir,groups,nodes,edges};if(sel&&!node(sel)&&!group(sel)&&!edge(sel))sel=null;dots=[];queue=[];
+  const was=last;commit();if(last!==was){if(!md.fresh)undo.pop();md.fresh=false} // one undo step per stretch of typing
+  $('tip').textContent='';md.seen=mdOut().text;draw();panel();if(moved)fit();
+  mdSay([`노드 ${nodes.length}개, 연결 ${edges.length}개를 반영했어요.`,...d.notes].join(' '))}
+$('mdText').oninput=()=>{clearTimeout(md.timer);md.timer=setTimeout(mdApply,250)};
+$('mdLay').onclick=()=>mdApply(true);
+$('mdText').onblur=()=>{md.fresh=true};
+const mdOpen=v=>{$('md').hidden=!v;$('mdBtn').setAttribute('aria-pressed',v);md.seen='';mdSync();fit();if(v)$('mdText').focus()};
+$('mdBtn').onclick=()=>mdOpen($('md').hidden);$('mdClose').onclick=()=>{mdOpen(false);$('mdBtn').focus()};
 // online: every save names the revision it was based on, so nobody's work is overwritten silently
 const NET=window.ARCH_FLOW||{},ONLINE=!!(NET.url&&NET.key);
 let rev=0,dirty=false,busy=false,clash=false,timer=0,sent=[]; // sent: stamps of our own saves, to recognise one whose reply was lost
@@ -236,7 +293,7 @@ const say=(t,bad)=>{$('sync').hidden=false;$('sync').textContent=t;$('sync').cla
 const note=(t,acts=[])=>{const b=$('note');b.hidden=!t;b.innerHTML='<p></p><div></div>';b.firstChild.textContent=t;for(const[l,f]of acts){const x=document.createElement('button');x.textContent=l;x.onclick=f;b.lastChild.append(x)}};
 const cacheKey=()=>KEY+':'+ID;
 const keep=()=>{try{localStorage.setItem(cacheKey(),JSON.stringify({data:JSON.parse(last),rev,dirty,sent}))}catch{}};
-const lock=v=>{document.querySelector('header').inert=cv.inert=v};
+const lock=v=>{document.querySelector('header').inert=document.querySelector('nav').inert=$('md').inert=cv.inert=v};
 const later=ms=>{clearTimeout(timer);timer=setTimeout(push,ms)};
 const show=d=>{undo=[];redo=[];last=JSON.stringify(d);restore(last)};
 function edited(){dirty=true;keep();if(!clash){say('저장 중…');later(800)}}
@@ -266,7 +323,7 @@ async function open(){const home=['내 브라우저 그림 열기',()=>location.
   if(dirty&&c.rev!==now.rev&&!sent.includes(now.data.at))return conflict();
   keep();if(dirty){say('저장 중…');push()}else say(now===c?'연결 안 됨 · 저장된 사본':'온라인에 저장됨',now===c)}
 // coming back to the tab picks up other people's changes, unless something here is unsaved
-async function refresh(){const idle=()=>rev&&!dirty&&!busy&&!clash&&!drag&&JSON.stringify(S)===last;if(!idle())return;
+async function refresh(){const idle=()=>rev&&!dirty&&!busy&&!clash&&!drag&&document.activeElement!==$('mdText')&&JSON.stringify(S)===last;if(!idle())return;
   try{const from=rev,now=await rpc('diagram_get',{p_id:ID});if(!now||!valid(now.data)||!idle()||rev!==from)return;
     if(now.rev!==rev){rev=now.rev;show(now.data);keep();tip('다른 사람이 수정한 내용을 불러왔어요.')}say('온라인에 저장됨')}catch{}}
 async function copyLink(){try{await navigator.clipboard.writeText(location.href);tip(location.protocol==='file:'?'링크를 복사했어요. 다른 기기에서 열려면 배포한 주소에서 만들어 주세요.':'링크를 복사했어요. 링크를 아는 사람은 누구나 보고 고칠 수 있어요.')}catch{tip('"링크 복사"를 다시 누르거나 주소창의 주소를 복사해 주세요.')}}
@@ -275,7 +332,7 @@ $('share').onclick=async()=>{if(ID)return copyLink();$('share').disabled=true;lo
   try{const r=await rpc('diagram_create',{p_data:S});ID=r.id;rev=r.rev;history.replaceState(null,'','?id='+ID);last=JSON.stringify(S);keep();linked();say('온라인에 저장됨');await copyLink()}
   catch{tip('온라인에 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.')}finally{$('share').disabled=false;lock(false)}};
 $('fresh').onclick=async()=>{$('fresh').disabled=true;try{const r=await rpc('diagram_create',{p_data:blank()});location.assign('?id='+r.id)}catch{tip('새 그림을 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.')}finally{$('fresh').disabled=false}};
-$('share').hidden=$('fresh').hidden=!ONLINE;
+$('net').hidden=!ONLINE;
 document.addEventListener('visibilitychange',()=>{if(ID)document.hidden?push():refresh()});
 addEventListener('online',()=>{if(ID)dirty?push():refresh()});
 addEventListener('beforeunload',e=>{if(ID&&dirty){push();e.preventDefault()}});
