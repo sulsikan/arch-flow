@@ -8,11 +8,29 @@
 
 ## 실행
 
-저장소를 내려받아 `index.html`을 브라우저로 엽니다.
+1. 저장소를 내려받습니다.
 
-```bash
-git clone https://github.com/sulsikan/arch-flow.git
-```
+   ```bash
+   git clone https://github.com/sulsikan/arch-flow.git
+   ```
+
+   git이 없다면 GitHub 페이지에서 **Code → Download ZIP**으로 받아 압축을 풉니다.
+
+2. 폴더 안의 `index.html`을 더블클릭하거나 명령으로 엽니다.
+
+   맥:
+
+   ```bash
+   open arch-flow/index.html
+   ```
+
+   윈도우(명령 프롬프트):
+
+   ```bat
+   start "" "arch-flow\index.html"
+   ```
+
+`icons.js`는 `index.html`과 같은 폴더에 있어야 합니다. `index.html`만 따로 옮기지 마세요.
 
 ## 기능
 
