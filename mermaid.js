@@ -138,6 +138,7 @@ window.FLOW = (() => {
       } else if ((m = /^class\s+(\S+(?:\s*,\s*\S+)*)\s+([\w-]+)$/.exec(text))) {
         const zone = /^zone(Gray|Blue|Green|Purple|Orange)?$/.exec(m[2]);
         if (zone) for (const id of m[1].split(',')) marks.set(id.trim(), (zone[1] || 'gray').toLowerCase());
+        else if (m[2] === 'server') for (const id of m[1].split(',')) marks.set(id.trim(), '');
         else if (m[2] === 'start') for (const id of m[1].split(',')) touch(id.trim()).start = true;
       } else if (/^(direction\s+(TB|TD|BT|RL|LR)|(style|linkStyle|classDef|click)\s[\s\S]*|acc(Title|Descr)\s*[:{][\s\S]*)$/.test(text)) {
         continue;
@@ -147,8 +148,10 @@ window.FLOW = (() => {
     }
     if (stack.length) throw new FlowError(stack.at(-1).line, 'subgraph를 닫는 "end"가 없어요.');
 
-    // 다른 상자를 품은 subgraph는 묶음, 나머지는 서버입니다. class로 묶음과 색을 정할 수 있습니다.
-    for (const g of groups.values()) { if (marks.has(g.id)) g.zone = marks.get(g.id); if (g.p && !groups.get(g.p).zone) groups.get(g.p).zone = marks.get(g.p) || 'gray'; }
+    // 다른 상자를 품은 subgraph는 묶음, 나머지는 서버입니다. class로 직접 정할 수 있고, 서버 바로 안에는 묶음만 들어갑니다.
+    for (const g of groups.values()) if (marks.get(g.id)) g.zone = marks.get(g.id);
+    for (const g of groups.values()) if (g.p && !marks.has(g.p)) groups.get(g.p).zone ||= 'gray';
+    for (const g of groups.values()) if (g.p && !g.zone) groups.get(g.p).zone ||= 'gray';
     // 상자 이름을 선 끝에 쓰면 노드가 아니라 상자를 가리킵니다.
     for (const id of groups.keys()) nodes.delete(id);
     const around = id => { const r = [id]; for (let g = groups.get(nodes.has(id) ? nodes.get(id).g : groups.get(id).p); g; g = groups.get(g.p)) r.push(g.id); return r; };
@@ -190,6 +193,7 @@ window.FLOW = (() => {
     const end = id => names.get('n' + id) || names.get('g' + id);
     for (const e of doc.edges) if (end(e.a) && end(e.b)) out.push(`  ${end(e.a)} -->${e.label ? `|${q(e.label)}|` : ''} ${end(e.b)}`);
     for (const g of doc.groups) if (g.zone) out.push(`  class ${names.get('g' + g.id)} zone${g.zone === 'gray' ? '' : g.zone[0].toUpperCase() + g.zone.slice(1)}`);
+    for (const g of doc.groups) if (!g.zone && doc.groups.some(k => k.p === g.id)) out.push(`  class ${names.get('g' + g.id)} server`);
     return { text: out.join('\n') + '\n', ids };
   }
 
