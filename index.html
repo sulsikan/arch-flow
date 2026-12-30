@@ -22,16 +22,20 @@ h1{font-size:18px;line-height:1.2;margin:0 8px 0 0;white-space:nowrap;flex:none}
 header label{display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:14px;color:var(--mut);flex:none}
 header input{width:90px;accent-color:#111}
 .gap{flex:1 0 8px}
+#sync{font-size:14px;color:var(--mut);white-space:nowrap;flex:none}#sync.bad{color:#c22f00;font-weight:500}
 </style>
 <header>
 <h1>데이터 흐름 구성도</h1>
+<span id="sync" role="status" hidden></span>
 <button class="main" id="send">데이터 보내기</button>
 <button id="loop" aria-pressed="false">계속 보내기</button>
 <label for="speed">속도<input id="speed" type="range" min="0.3" max="2.5" step="0.1" value="1"></label>
 <span class="gap"></span>
+<button id="share" hidden>공유 링크 만들기</button>
 <button id="addN">노드 추가</button><button id="addG">서버 추가</button>
 <button id="undo" disabled>되돌리기</button><button id="redo" disabled>다시</button>
 <button id="fit">전체 보기</button>
+<button id="fresh" hidden>새 그림</button>
 <button id="png" hidden>PNG 저장</button><button id="svgx" hidden>SVG 저장</button>
 <button id="jsonOut">파일로 저장</button><button id="jsonIn">파일 열기</button><input id="jsonFile" type="file" accept=".json,application/json" hidden>
 </header>
@@ -41,6 +45,8 @@ main{flex:1;min-height:0;display:flex;position:relative}
 .node,.ghead{cursor:move}.edge{cursor:pointer}.port{cursor:crosshair}.play{cursor:pointer}
 .node .port{opacity:0}.node:hover .port,.node.sel .port{opacity:1}
 #tip{position:absolute;left:16px;bottom:14px;margin:0;padding:6px 12px;background:#fffd;border-radius:8px;font-size:14px;color:var(--mut);pointer-events:none;max-width:calc(100% - 32px)}
+#note{position:absolute;top:16px;left:50%;transform:translateX(-50%);z-index:2;width:max-content;max-width:calc(100% - 32px);padding:14px 16px;background:#fff;border:1px solid var(--ink);border-radius:12px;box-shadow:0 8px 30px #0002}
+#note p{margin:0}#note div{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}#note div:empty{display:none}
 aside{width:300px;flex:none;border-left:1px solid var(--line);padding:16px;overflow-y:auto;background:#fff}
 aside h2{font-size:17px;margin:0;flex:1}aside .top{display:flex;align-items:center;margin-bottom:8px}
 aside label{display:block;font-size:14px;color:var(--mut);margin-top:12px}
@@ -53,7 +59,9 @@ aside .row{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}aside .row button
 </style>
 <main><svg id="cv" tabindex="0" role="application" aria-label="구성도 편집 화면"><g id="view"><g id="groups"></g><g id="edges"></g><g id="nodes"></g><g id="dots"></g><path id="draft" fill="none" stroke="#2f7bff" stroke-width="2.5" stroke-dasharray="6 5"/></g></svg>
 <p id="tip" role="status">예시 구성이에요. 노드를 끌면 선이 따라와요.</p>
+<div id="note" role="alert" hidden></div>
 <aside id="panel" hidden></aside></main>
+<script src="config.js"></script>
 <script src="icons.js"></script>
 <script>{
 const W=236,H=72,PAD=20,TOP=46,KEY='flow-diagram-v1',$=i=>document.getElementById(i);
@@ -73,8 +81,9 @@ const sample=()=>{
   edges:[...['p1','p2'].flatMap(p=>['b1','b2','b3'].map(b=>E(p,b))),...['b1','b2','b3'].flatMap(b=>['c1','c2'].map(c=>E(b,c))),
   E('c1','pg'),E('c2','pg'),E('web','api','질문'),E('api','pg'),E('api','neo'),E('api','es'),E('api','vlm')]}};
 const valid=d=>!!d&&[d.nodes,d.edges,d.groups].every(Array.isArray)&&[...d.nodes,...d.groups].every(i=>i&&typeof i.id==='string'&&Number.isFinite(i.x)&&Number.isFinite(i.y))&&d.edges.every(e=>e&&typeof e.id==='string');
-let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch{}
-if(!valid(S))S=sample();
+const blank=()=>({at:0,groups:[],nodes:[],edges:[]});
+let ID=new URLSearchParams(location.search).get('id');
+let S;if(ID)S=blank();else{try{S=JSON.parse(localStorage.getItem(KEY))}catch{}if(!valid(S))S=sample()}
 let sel=null,view={x:0,y:0,k:1},undo=[],redo=[],dots=[],counts={},rr={},last=JSON.stringify(S),paths={},queue=[];
 const node=i=>S.nodes.find(n=>n.id===i),group=i=>S.groups.find(g=>g.id===i),edge=i=>S.edges.find(e=>e.id===i);
 const tip=t=>{$('tip').textContent=t;clearTimeout(tip.t);tip.t=setTimeout(()=>$('tip').textContent='',5000)};
@@ -123,10 +132,10 @@ const bounds=()=>{const b=[...S.groups.map(g=>box(g)),...S.nodes.map(n=>({x:n.x,
   const x=Math.min(...b.map(i=>i.x)),y=Math.min(...b.map(i=>i.y));return{x,y,w:Math.max(...b.map(i=>i.x+i.w))-x,h:Math.max(...b.map(i=>i.y+i.h))-y}};
 function fit(min=0){const b=bounds(),r=$('cv').getBoundingClientRect(),k=Math.min(1.2,Math.max(min,Math.min((r.width-40)/b.w,(r.height-60)/b.h)));
   view={k,x:b.w*k>r.width-40?20-b.x*k:(r.width-b.w*k)/2-b.x*k,y:min||b.h*k>r.height-40?20-b.y*k:(r.height-b.h*k)/2-b.y*k};setView()}
-// saving: kept in this browser
+// saving: kept in this browser, and online too when the address has an id
 function commit(){const now=JSON.stringify({...S,at:0}),old=JSON.stringify({...JSON.parse(last),at:0});if(now===old)return;
   undo.push(last);if(undo.length>80)undo.shift();redo=[];stamp()}
-function stamp(){S.at=Date.now();last=JSON.stringify(S);try{localStorage.setItem(KEY,last)}catch{}
+function stamp(){S.at=Date.now();last=JSON.stringify(S);if(ID)edited();else try{localStorage.setItem(KEY,last)}catch{}
   $('undo').disabled=!undo.length;$('redo').disabled=!redo.length}
 function restore(j){S=JSON.parse(j);if(sel&&!node(sel)&&!group(sel)&&!edge(sel))sel=null;dots=[];queue=[];draw();panel()}
 $('undo').onclick=()=>{if(!undo.length)return;redo.push(last);restore(undo.pop());stamp()};
@@ -218,6 +227,58 @@ $('svgx').onclick=()=>save('architecture.svg',new Blob([clean().t],{type:'image/
 $('jsonOut').onclick=()=>save('architecture.json',new Blob([JSON.stringify(S,null,2)],{type:'application/json'}));
 $('jsonIn').onclick=()=>$('jsonFile').click();
 $('jsonFile').onchange=async v=>{const f=v.target.files[0];v.target.value='';if(!f)return;try{const d=JSON.parse(await f.text());if(!valid(d))throw 0;undo.push(last);redo=[];S=d;stamp();restore(last);fit()}catch{tip('이 편집기에서 저장한 파일이 아니에요.')}};
+// online: every save names the revision it was based on, so nobody's work is overwritten silently
+const NET=window.ARCH_FLOW||{},ONLINE=!!(NET.url&&NET.key);
+let rev=0,dirty=false,busy=false,clash=false,timer=0,sent=[]; // sent: stamps of our own saves, to recognise one whose reply was lost
+const rpc=async(name,body)=>{const r=await fetch(`${NET.url.replace(/\/+$/,'')}/rest/v1/rpc/${name}`,{method:'POST',headers:{'Content-Type':'application/json',apikey:NET.key},body:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
+  if(!r.ok)throw Object.assign(new Error(name),{status:r.status});return r.json()};
+const say=(t,bad)=>{$('sync').hidden=false;$('sync').textContent=t;$('sync').className=bad?'bad':''};
+const note=(t,acts=[])=>{const b=$('note');b.hidden=!t;b.innerHTML='<p></p><div></div>';b.firstChild.textContent=t;for(const[l,f]of acts){const x=document.createElement('button');x.textContent=l;x.onclick=f;b.lastChild.append(x)}};
+const cacheKey=()=>KEY+':'+ID;
+const keep=()=>{try{localStorage.setItem(cacheKey(),JSON.stringify({data:JSON.parse(last),rev,dirty,sent}))}catch{}};
+const lock=v=>{document.querySelector('header').inert=cv.inert=v};
+const later=ms=>{clearTimeout(timer);timer=setTimeout(push,ms)};
+const show=d=>{undo=[];redo=[];last=JSON.stringify(d);restore(last)};
+function edited(){dirty=true;keep();if(!clash){say('저장 중…');later(800)}}
+async function push(){clearTimeout(timer);if(!dirty||busy||clash)return;busy=true;const text=last,data=JSON.parse(text);sent=[...sent,data.at].slice(-20);keep();
+  try{const r=await rpc('diagram_save',{p_id:ID,p_data:data,p_rev:rev});
+    if(!r){say('저장 안 됨',true);note('이 그림이 온라인에서 삭제됐어요. "파일로 저장"으로 보관해 주세요.')}
+    else if(r.ok){rev=r.rev;dirty=last!==text;keep();if(dirty)later(300);else say('온라인에 저장됨')}
+    else{const now=await rpc('diagram_get',{p_id:ID});if(now&&sent.includes(now.data.at)){rev=now.rev;later(0)}else conflict()}
+  }catch(e){if(e.status===400||e.status===413){say('저장 안 됨',true);tip('그림이 너무 크거나 형식이 맞지 않아 온라인에 저장하지 못했어요.')}else{say('저장 안 됨 · 다시 시도 중',true);later(5000)}}
+  finally{busy=false}}
+function conflict(){clash=true;say('저장 멈춤',true);
+  const act=mine=>async()=>{try{const now=await rpc('diagram_get',{p_id:ID});if(!now||!valid(now.data))throw 0;rev=now.rev;clash=false;note('');
+      if(mine){dirty=true;keep();say('저장 중…');push()}else{const old=last;show(now.data);undo=[old];dirty=false;keep();draw();say('온라인에 저장됨');tip('최신 그림이에요. "되돌리기"를 누르면 내 그림으로 바뀌어요.')}
+    }catch{tip('연결하지 못했어요. 잠시 뒤 다시 눌러 주세요.')}};
+  note('다른 사람이 먼저 수정했어요. 어떤 그림을 남길까요?',[['최신 그림 불러오기',act(false)],['내 그림으로 덮어쓰기',act(true)]])}
+async function open(){const home=['내 브라우저 그림 열기',()=>location.assign(location.pathname)];lock(true);note('그림을 불러오는 중이에요.');
+  if(!ONLINE)return note('온라인 저장이 설정되지 않아 이 링크를 열 수 없어요.',[home]);
+  if(!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(ID))return note('링크가 올바르지 않아요. 주소를 다시 확인해 주세요.',[home]);
+  let c;try{c=JSON.parse(localStorage.getItem(cacheKey()))}catch{}
+  if(!valid(c?.data))c=null;
+  let now;try{now=await rpc('diagram_get',{p_id:ID})}catch{
+    if(!c)return note('그림을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.',[['다시 시도',open],home]);
+    now=c}
+  if(!now||!valid(now.data))return note('그림을 찾을 수 없어요.',[home]);
+  sent=c?.sent||[];rev=now.rev;dirty=!!c?.dirty;note('');lock(false);show(dirty?c.data:now.data);fit(innerWidth<760?.5:0);
+  if(dirty&&c.rev!==now.rev&&!sent.includes(now.data.at))return conflict();
+  keep();if(dirty){say('저장 중…');push()}else say(now===c?'연결 안 됨 · 저장된 사본':'온라인에 저장됨',now===c)}
+// coming back to the tab picks up other people's changes, unless something here is unsaved
+async function refresh(){const idle=()=>rev&&!dirty&&!busy&&!clash&&!drag&&JSON.stringify(S)===last;if(!idle())return;
+  try{const from=rev,now=await rpc('diagram_get',{p_id:ID});if(!now||!valid(now.data)||!idle()||rev!==from)return;
+    if(now.rev!==rev){rev=now.rev;show(now.data);keep();tip('다른 사람이 수정한 내용을 불러왔어요.')}say('온라인에 저장됨')}catch{}}
+async function copyLink(){try{await navigator.clipboard.writeText(location.href);tip(location.protocol==='file:'?'링크를 복사했어요. 다른 기기에서 열려면 배포한 주소에서 만들어 주세요.':'링크를 복사했어요. 링크를 아는 사람은 누구나 보고 고칠 수 있어요.')}catch{tip('"링크 복사"를 다시 누르거나 주소창의 주소를 복사해 주세요.')}}
+const linked=()=>{$('share').textContent='링크 복사'};
+$('share').onclick=async()=>{if(ID)return copyLink();$('share').disabled=true;lock(true);
+  try{const r=await rpc('diagram_create',{p_data:S});ID=r.id;rev=r.rev;history.replaceState(null,'','?id='+ID);last=JSON.stringify(S);keep();linked();say('온라인에 저장됨');await copyLink()}
+  catch{tip('온라인에 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.')}finally{$('share').disabled=false;lock(false)}};
+$('fresh').onclick=async()=>{$('fresh').disabled=true;try{const r=await rpc('diagram_create',{p_data:blank()});location.assign('?id='+r.id)}catch{tip('새 그림을 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.')}finally{$('fresh').disabled=false}};
+$('share').hidden=$('fresh').hidden=!ONLINE;
+document.addEventListener('visibilitychange',()=>{if(ID)document.hidden?push():refresh()});
+addEventListener('online',()=>{if(ID)dirty?push():refresh()});
+addEventListener('beforeunload',e=>{if(ID&&dirty){push();e.preventDefault()}});
+if(ID){linked();$('tip').textContent='';open()}
 draw();fit(innerWidth<760?.5:0);let w0=innerWidth;addEventListener('resize',()=>{if(innerWidth!==w0){w0=innerWidth;fit(innerWidth<760?.5:0)}});
 document.fonts?.ready.then(draw);
 if(!matchMedia('(prefers-reduced-motion:reduce)').matches)setLoop(true);
