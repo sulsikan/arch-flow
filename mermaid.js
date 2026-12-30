@@ -149,12 +149,13 @@ window.FLOW = (() => {
 
     // 다른 상자를 품은 subgraph는 묶음, 나머지는 서버입니다. class로 묶음과 색을 정할 수 있습니다.
     for (const g of groups.values()) { if (marks.has(g.id)) g.zone = marks.get(g.id); if (g.p && !groups.get(g.p).zone) groups.get(g.p).zone = marks.get(g.p) || 'gray'; }
-    // 서버 상자 이름을 선 끝에 쓰면 노드가 아니라 상자를 가리킵니다. 이 편집기는 노드끼리만 잇습니다.
-    for (const id of groups.keys()) if (nodes.has(id)) { nodes.delete(id); notes.add('상자에 바로 이은 선은 그리지 않았어요.'); }
+    // 상자 이름을 선 끝에 쓰면 노드가 아니라 상자를 가리킵니다.
+    for (const id of groups.keys()) nodes.delete(id);
+    const around = id => { const r = [id]; for (let g = groups.get(nodes.has(id) ? nodes.get(id).g : groups.get(id).p); g; g = groups.get(g.p)) r.push(g.id); return r; };
     const seen = new Map();
     for (const e of edges) {
-      if (!nodes.has(e.a) || !nodes.has(e.b)) continue;
       if (e.a === e.b) { notes.add('자기 자신으로 돌아오는 선은 그리지 않았어요.'); continue; }
+      if (around(e.a).includes(e.b) || around(e.b).includes(e.a)) { notes.add('상자와 그 안을 잇는 선은 그리지 않았어요.'); continue; }
       const key = JSON.stringify([e.a, e.b]), old = seen.get(key);
       if (!old) seen.set(key, e);
       else { notes.add('같은 방향으로 겹친 선은 하나로 합쳤어요.'); if (!old.label) old.label = e.label; }
@@ -186,7 +187,8 @@ window.FLOW = (() => {
     };
     for (const g of doc.groups) if (!has.has(g.p)) inside(g, '  ');
     for (const n of doc.nodes) if (!has.has(n.g)) out.push('  ' + one(n));
-    for (const e of doc.edges) if (names.has('n' + e.a) && names.has('n' + e.b)) out.push(`  ${names.get('n' + e.a)} -->${e.label ? `|${q(e.label)}|` : ''} ${names.get('n' + e.b)}`);
+    const end = id => names.get('n' + id) || names.get('g' + id);
+    for (const e of doc.edges) if (end(e.a) && end(e.b)) out.push(`  ${end(e.a)} -->${e.label ? `|${q(e.label)}|` : ''} ${end(e.b)}`);
     for (const g of doc.groups) if (g.zone) out.push(`  class ${names.get('g' + g.id)} zone${g.zone === 'gray' ? '' : g.zone[0].toUpperCase() + g.zone.slice(1)}`);
     return { text: out.join('\n') + '\n', ids };
   }
@@ -240,6 +242,7 @@ window.FLOW = (() => {
     const byId = new Map(groups.map(g => [g.id, g])), home = new Map(nodes.map(n => [n.id, n.g]));
     // 노드에서 바깥으로 가며 지나는 상자들: ['n:노드', 'g:서버', 'g:묶음']
     const path = new Map(nodes.map(n => { const r = ['n:' + n.id]; for (let g = byId.get(home.get(n.id)); g; g = byId.get(g.p)) r.push('g:' + g.id); return [n.id, r]; }));
+    for (const g of groups) { const r = []; for (let k = g; k; k = byId.get(k.p)) r.push('g:' + k.id); path.set(g.id, r); }
     const within = (id, box) => { const r = path.get(id), k = box ? r.indexOf('g:' + box) : r.length; return k > 0 ? r[k - 1] : null; };
     const inner = new Map();
     function arrange(box) {
