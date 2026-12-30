@@ -252,6 +252,7 @@ function conflict(){clash=true;say('저장 멈춤',true);
       if(mine){dirty=true;keep();say('저장 중…');push()}else{const old=last;show(now.data);undo=[old];dirty=false;keep();draw();say('온라인에 저장됨');tip('최신 그림이에요. "되돌리기"를 누르면 내 그림으로 바뀌어요.')}
     }catch{tip('연결하지 못했어요. 잠시 뒤 다시 눌러 주세요.')}};
   note('다른 사람이 먼저 수정했어요. 어떤 그림을 남길까요?',[['최신 그림 불러오기',act(false)],['내 그림으로 덮어쓰기',act(true)]])}
+const autoplay=()=>{if(!matchMedia('(prefers-reduced-motion:reduce)').matches)setLoop(true)};
 async function open(){const home=['내 브라우저 그림 열기',()=>location.assign(location.pathname)];lock(true);note('그림을 불러오는 중이에요.');
   if(!ONLINE)return note('온라인 저장이 설정되지 않아 이 링크를 열 수 없어요.',[home]);
   if(!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(ID))return note('링크가 올바르지 않아요. 주소를 다시 확인해 주세요.',[home]);
@@ -261,7 +262,7 @@ async function open(){const home=['내 브라우저 그림 열기',()=>location.
     if(!c)return note('그림을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.',[['다시 시도',open],home]);
     now=c}
   if(!now||!valid(now.data))return note('그림을 찾을 수 없어요.',[home]);
-  sent=c?.sent||[];rev=now.rev;dirty=!!c?.dirty;note('');lock(false);show(dirty?c.data:now.data);fit(innerWidth<760?.5:0);
+  sent=c?.sent||[];rev=now.rev;dirty=!!c?.dirty;note('');lock(false);show(dirty?c.data:now.data);autoplay();fit(innerWidth<760?.5:0);
   if(dirty&&c.rev!==now.rev&&!sent.includes(now.data.at))return conflict();
   keep();if(dirty){say('저장 중…');push()}else say(now===c?'연결 안 됨 · 저장된 사본':'온라인에 저장됨',now===c)}
 // coming back to the tab picks up other people's changes, unless something here is unsaved
@@ -281,6 +282,6 @@ addEventListener('beforeunload',e=>{if(ID&&dirty){push();e.preventDefault()}});
 if(ID){linked();$('tip').textContent='';open()}
 draw();fit(innerWidth<760?.5:0);let w0=innerWidth;addEventListener('resize',()=>{if(innerWidth!==w0){w0=innerWidth;fit(innerWidth<760?.5:0)}});
 document.fonts?.ready.then(draw);
-if(!matchMedia('(prefers-reduced-motion:reduce)').matches)setLoop(true);
+autoplay();
 requestAnimationFrame(t=>{prev=t;frame(t)});
 }</script></body></html>
