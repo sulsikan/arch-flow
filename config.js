@@ -3,4 +3,5 @@
 window.ARCH_FLOW = {
   url: '', // 예: https://abcdefgh.supabase.co
   key: '',
+  create: false, // true면 누구나 새 공유 링크를 만들 수 있습니다
 };

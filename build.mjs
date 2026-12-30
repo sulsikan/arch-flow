@@ -15,5 +15,5 @@ if (key && !key.startsWith('sb_publishable_')) {
 rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist');
 for (const f of ['index.html', 'icons.js', 'mermaid.js']) copyFileSync(f, `dist/${f}`);
-writeFileSync('dist/config.js', `window.ARCH_FLOW = ${JSON.stringify({ url, key })};\n`);
+writeFileSync('dist/config.js', `window.ARCH_FLOW = ${JSON.stringify({ url, key, create: process.env.ALLOW_CREATE === 'true' })};\n`);
 console.log(url ? '온라인 저장: 켜짐' : '온라인 저장: 꺼짐 (환경 변수 없음)');
