@@ -75,6 +75,7 @@ aside{z-index:2;position:absolute;left:0;right:0;bottom:0;width:auto;max-height:
 <div class="top"><h2>Mermaid 입력</h2><button id="mdLay">다시 배치</button><button id="mdClose">닫기</button></div>
 <p id="mdHint">쓰는 대로 그림에 반영돼요. 이름 뒤에 &lt;br/&gt;로 기술명을 적고, :::start를 붙이면 데이터 시작 지점이 돼요. 겹친 subgraph는 묶음이 돼요.</p>
 <textarea id="mdText" aria-label="Mermaid 문법" aria-describedby="mdHint mdMsg" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+<button id="mdCopy">문법 복사</button>
 <p id="mdMsg" role="status"></p>
 </section>
 <div id="stage"><svg id="cv" tabindex="0" role="application" aria-label="구성도 편집 화면"><g id="view"><g id="groups"></g><g id="edges"></g><g id="nodes"></g><g id="grips"></g><g id="dots"></g><path id="draft" fill="none" stroke="#2f7bff" stroke-width="2.5" stroke-dasharray="6 5"/></g></svg>
@@ -361,6 +362,10 @@ function mdApply(tidy){clearTimeout(md.timer);let d;try{d=FLOW.parse($('mdText')
   mdSay([`노드 ${nodes.length}개, 연결 ${edges.length}개를 반영했어요.`,...d.notes].join(' '))}
 $('mdText').oninput=()=>{clearTimeout(md.timer);md.timer=setTimeout(mdApply,250)};
 $('mdLay').onclick=()=>mdApply(true);
+$('mdCopy').onclick=async()=>{const t=$('mdText'),b=$('mdCopy');let ok=!!t.value.trim();if(!ok)return tip('복사할 문법이 없어요. 먼저 노드를 추가해 주세요.');
+  try{await navigator.clipboard.writeText(t.value)}catch{t.focus();t.select();ok=document.execCommand('copy');if(ok){t.setSelectionRange(0,0);b.focus()}} // older way for browsers that refuse the clipboard
+  if(!ok)return tip('자동으로 복사하지 못했어요. 문법을 선택해 뒀으니 Ctrl+C(맥은 Cmd+C)를 눌러 주세요.');
+  tip('Mermaid 문법을 복사했어요.');b.textContent='복사했어요';clearTimeout(b.t);b.t=setTimeout(()=>b.textContent='문법 복사',1500)};
 $('mdText').onblur=()=>{md.fresh=true};
 const mdOpen=v=>{$('md').hidden=!v;$('mdBtn').setAttribute('aria-pressed',v);md.seen='';mdSync();fit();if(v)$('mdText').focus()};
 $('mdBtn').onclick=()=>mdOpen($('md').hidden);$('mdClose').onclick=()=>{mdOpen(false);$('mdBtn').focus()};
