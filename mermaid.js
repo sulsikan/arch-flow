@@ -118,8 +118,7 @@ window.FLOW = (() => {
         const to = many(), hidden = m[0].startsWith('~');
         if (!hidden && !/>$/.test(m[0]) && !/[xo]$/.test(m[0])) notes.add('화살표 없는 선은 화살표로 그렸어요.');
         if (!hidden) for (const a of from) for (const b of to) {
-          edges.push({ a, b, label: clean(label).join(' '), line });
-          if (m[1] === '<') edges.push({ a: b, b: a, label: '', line });
+          edges.push({ a, b, label: clean(label).join(' '), both: m[1] === '<' });
         }
         from = to;
       }
@@ -155,15 +154,13 @@ window.FLOW = (() => {
     // 상자 이름을 선 끝에 쓰면 노드가 아니라 상자를 가리킵니다.
     for (const id of groups.keys()) nodes.delete(id);
     const around = id => { const r = [id]; for (let g = groups.get(nodes.has(id) ? nodes.get(id).g : groups.get(id).p); g; g = groups.get(g.p)) r.push(g.id); return r; };
-    const seen = new Map();
+    const lines = [];
     for (const e of edges) {
       if (e.a === e.b) { notes.add('자기 자신으로 돌아오는 선은 그리지 않았어요.'); continue; }
       if (around(e.a).includes(e.b) || around(e.b).includes(e.a)) { notes.add('상자와 그 안을 잇는 선은 그리지 않았어요.'); continue; }
-      const key = JSON.stringify([e.a, e.b]), old = seen.get(key);
-      if (!old) seen.set(key, e);
-      else { notes.add('같은 방향으로 겹친 선은 하나로 합쳤어요.'); if (!old.label) old.label = e.label; }
+      lines.push(e);
     }
-    return { dir, groups: [...groups.values()], edges: [...seen.values()].map(({ a, b, label }) => ({ a, b, label })), notes: [...notes],
+    return { dir, groups: [...groups.values()], edges: lines, notes: [...notes],
       nodes: [...nodes.values()].map(n => ({ id: n.id, name: n.lines?.[0] || n.id, tech: n.lines?.slice(1).join(' ') || '', g: groups.has(n.g) ? n.g : '', start: n.start })) };
   }
 
@@ -191,7 +188,7 @@ window.FLOW = (() => {
     for (const g of doc.groups) if (!has.has(g.p)) inside(g, '  ');
     for (const n of doc.nodes) if (!has.has(n.g)) out.push('  ' + one(n));
     const end = id => names.get('n' + id) || names.get('g' + id);
-    for (const e of doc.edges) if (end(e.a) && end(e.b)) out.push(`  ${end(e.a)} -->${e.label ? `|${q(e.label)}|` : ''} ${end(e.b)}`);
+    for (const e of doc.edges) if (end(e.a) && end(e.b)) out.push(`  ${end(e.a)} ${e.both ? '<' : ''}-->${e.label ? `|${q(e.label)}|` : ''} ${end(e.b)}`);
     for (const g of doc.groups) if (g.zone) out.push(`  class ${names.get('g' + g.id)} zone${g.zone === 'gray' ? '' : g.zone[0].toUpperCase() + g.zone.slice(1)}`);
     for (const g of doc.groups) if (!g.zone && doc.groups.some(k => k.p === g.id)) out.push(`  class ${names.get('g' + g.id)} server`);
     return { text: out.join('\n') + '\n', ids };
